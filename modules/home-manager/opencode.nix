@@ -100,7 +100,7 @@ in
             }
             // lib.optionalAttrs cfg.sharing.enable {
               commands = {
-                share = command "Review a static snapshot by default. For automatic updates append live. Optionally append a duration like 30m or 1h, maximum 24h. Example arguments: live 1h." "preview";
+                share = command "For the exact argument list, run preview list and return the active share IDs, modes and expiry times. Do not create a preview. Otherwise review a static snapshot by default. For automatic updates append live. Optionally append a duration like 30m or 1h, maximum 24h. Example arguments: live 1h." "preview";
                 update = command "Review changes to a link in this chat. Append the required 12-digit hexadecimal share ID. Keep its URL and expiry." "update";
                 shares = command "List active IDs, expiration times and Tailscale links for this chat. No arguments." "list";
                 unshare = command "Revoke this chat's links or one supplied 12-digit hexadecimal share ID." "revoke";

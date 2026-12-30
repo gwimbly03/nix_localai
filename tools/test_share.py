@@ -1,6 +1,7 @@
 """Exercise the snapshot boundary without connecting to a public relay."""
 
 import http.client
+import io
 import re
 import sys
 import tempfile
@@ -308,6 +309,34 @@ class Snapshots(unittest.TestCase):
         all_rows = share.render_body(rows, time.time() + 60, False)
         self.assertIn("<b>QWEN</b>", all_rows)
         self.assertIn('id="latest"', all_rows)
+
+    def test_share_list_alias(self):
+        with (
+            patch.dict(share.os.environ, {"OPENCODE_SESSION_ID": "ses_here"}),
+            patch.object(
+                share, "export", side_effect=AssertionError("unexpected export")
+            ),
+            patch.object(share, "tailnet_host", return_value="test.example"),
+        ):
+
+            def listing(*args):
+                with (
+                    patch.object(sys, "argv", ["helper", *args]),
+                    patch("sys.stdout", new_callable=io.StringIO) as out,
+                ):
+                    share.main()
+                    return out.getvalue()
+
+            self.assertEqual(listing("preview", "list"), "No active shares.\n")
+            own = self.publish(share.owner_id("ses_here"))
+            other = self.publish(share.owner_id("ses_elsewhere"))
+            result = listing("preview", "list")
+            self.assertEqual(result, listing("list"))
+            for path, _ in share.records("live"):
+                self.assertIn(path.stem, result)
+            self.assertIn(own, result)
+            self.assertNotIn(other, result)
+            self.assertFalse(list(share.records("draft")))
 
     def test_duration(self):
         self.assertEqual(share.duration("1h"), 3600)

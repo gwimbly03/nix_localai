@@ -79,7 +79,7 @@ In OpenCode Build mode, use these commands with shell tools enabled.
 | `/share 30m` or `/share 1h` | Choose a lifetime between one minute and one day |
 | `/share live` or `/share live 1h` | Review the initial messages and explicitly enable automatic updates |
 | `/update <id>` | Replace this chat's selection at the same URL and original expiry |
-| `/shares` | List active IDs, modes, UTC expiry times and this conversation’s public links |
+| `/share list` or `/shares` | List active IDs, modes, UTC expiry times and this conversation’s public links |
 | `/unshare` | Revoke all links for the current conversation |
 | `/unshare <id>` | Revoke one link by its 12-character ID |
 
@@ -95,7 +95,7 @@ Each new link gets its own URL and expiry.
 
 ### Updating an existing link
 
-Run `/shares` and copy the 12-character ID. In the original conversation,
+Run `/share list` and copy the 12-character ID. In the original conversation,
 run `/update <id>` and open the local review page. Select the messages to
 show. Older links without selection history start with all messages unchecked.
 Confirming replaces the page at the same address. Static viewers should

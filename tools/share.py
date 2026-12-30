@@ -642,6 +642,9 @@ def main():
     sub.add_parser("revoke").add_argument("id", nargs="?")
     sub.add_parser("serve")
     args = parser.parse_args()
+    # OpenCode sends /share arguments to preview. Dispatch list before any export.
+    if args.action == "preview" and args.options == ["list"]:
+        args.action = "list"
     if args.action == "serve":
         return serve()
     active = sorted(records("live"), key=lambda pair: pair[1]["expires"])
