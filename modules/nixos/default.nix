@@ -6,6 +6,7 @@ let
 in
 {
   imports = [
+    ./caddy.nix
     ./llama-cpp.nix
     ./qwen-image.nix
   ];
