@@ -32,12 +32,8 @@ in
         pkgs.writeText "qwen-tools.json" (
           builtins.toJSON {
             mcpServers.qwen = {
-              command = "${pkgs.python3}/bin/python3";
-              args = [
-                "-I"
-                "${../../tools/qwen-image-tool.py}"
-                "--web-search"
-              ];
+              command = "${import ../../package.nix { inherit pkgs; }}/bin/qwen-image-tool";
+              args = [ "--web-search" ];
               timeout_ms = 680000;
             };
           }

@@ -63,9 +63,7 @@ in
                 type = "local";
                 protocol = "legacy";
                 command = [
-                  "${pkgs.python3}/bin/python3"
-                  "-I"
-                  "${../../tools/qwen-image-tool.py}"
+                  "${import ../../package.nix { inherit pkgs; }}/bin/qwen-image-tool"
                 ];
                 timeout.execution = 680000;
               };

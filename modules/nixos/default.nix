@@ -47,7 +47,7 @@ in
       description = "Read-only AI performance counters";
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
-        ExecStart = "${pkgs.python3}/bin/python3 -I -B ${../../web/metrics.py}";
+        ExecStart = "${import ../../package.nix { inherit pkgs; }}/bin/metrics";
         DynamicUser = true;
         SupplementaryGroups = [ "video" ];
         ProtectHome = true;

@@ -142,12 +142,9 @@ in
   config = lib.mkIf cfg.enable {
     environment.etc."llama-ui".source = chatUI;
     environment.systemPackages = [
-      (pkgs.writeTextFile {
-        name = "qwen";
-        destination = "/bin/qwen";
-        executable = true;
-        text = "#!${pkgs.python3}/bin/python3 -I\n" + builtins.readFile ../../tools/qwen.py;
-      })
+      (pkgs.writeShellScriptBin "qwen" ''
+        exec ${import ../../package.nix { inherit pkgs; }}/bin/qwen "$@"
+      '')
     ];
 
     services.llama-cpp = {

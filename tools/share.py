@@ -179,16 +179,16 @@ def locked():
 
 
 def export(sid):
-    data = json.loads(
-        subprocess.check_output(
-            ["opencode", "session", "export", sid],
-            timeout=30,
-            stderr=subprocess.DEVNULL,
-        )
+    raw = subprocess.check_output(
+        ["opencode", "session", "export", sid],
+        timeout=30,
+        stderr=subprocess.DEVNULL,
     )
-    if data["info"]["id"] != sid:
-        raise ValueError("Unexpected session.")
-    return transcript(data["messages"], indexed=True)
+    filtered = subprocess.check_output(
+        [os.environ["SHARE_FILTER"], sid], input=raw, timeout=30,
+        stderr=subprocess.DEVNULL,
+    )
+    return transcript(json.loads(filtered), indexed=True)
 
 
 def owner_id(sid):

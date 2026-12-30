@@ -126,3 +126,18 @@ The PC, user service and network must stay online. Revocation blocks new
 reads but cannot erase copies. To revoke from a terminal use
 `opencode-share list` and `opencode-share revoke <id>`. The foreground
 Funnel stops when the last link expires or is revoked.
+
+## Rust helpers
+
+Build with `nix build .#local-ai`. The build runs the Rust tests. The NixOS and
+Home Manager modules select the packaged binaries automatically.
+
+- `qwen` streams chat completions from llama.cpp.
+- `metrics` serves aggregate counters on loopback port 5033.
+- `qwen-image-tool` handles the media MCP protocol. Only the llama.cpp
+  invocation enables TinyFish search.
+- `share-filter` reads an OpenCode JSON export on stdin, checks the session
+  ID and drops tool and reasoning payloads before the viewer renders the chat.
+
+The sharing server, redaction, image worker, GIF processing and reference
+importer still use Python. Model inference stays in the CUDA backends.

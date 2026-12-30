@@ -9,6 +9,7 @@ let
 in
 pkgs.writeShellScriptBin "opencode-share" ''
   export SHARE_BIN="$0"
+  export SHARE_FILTER="${import ../package.nix { inherit pkgs; }}/bin/share-filter"
   export PATH="${
     pkgs.lib.makeBinPath [
       pkgs.systemd
