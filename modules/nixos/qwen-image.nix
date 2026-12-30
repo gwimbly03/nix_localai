@@ -8,12 +8,7 @@ let
   cfg = config.services.localAI;
   uname = cfg.user;
   sd = pkgs.stable-diffusion-cpp.override { cudaSupport = true; };
-  python = pkgs.python3.withPackages (ps: [ ps.pillow ]);
-  worker = pkgs.runCommand "qwen-media" { } ''
-    mkdir -p "$out"
-    cp ${../../tools/qwen-image.py} "$out/qwen-image.py"
-    cp ${../../tools/qwen_gif.py} "$out/qwen_gif.py"
-  '';
+  worker = import ../../package.nix { inherit pkgs; };
   weights =
     repo: revision: file: sha256:
     pkgs.fetchurl {
@@ -46,7 +41,7 @@ in
       description = "Local browser reference image importer";
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
-        ExecStart = "${python}/bin/python3 -I -B ${../../tools/qwen-reference.py}";
+        ExecStart = "${worker}/bin/qwen-reference";
         DynamicUser = true;
         PrivateTmp = true;
         ProtectHome = true;
@@ -87,7 +82,7 @@ in
       };
       serviceConfig = {
         User = uname;
-        ExecStart = "${python}/bin/python3 -sB ${worker}/qwen-image.py";
+        ExecStart = "${worker}/bin/qwen-image";
         RuntimeDirectory = "qwen-image";
         RuntimeDirectoryMode = "0700";
         Restart = "on-failure";

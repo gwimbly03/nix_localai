@@ -7,6 +7,7 @@ pkgs.rustPlatform.buildRustPackage {
     fileset = pkgs.lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./src ];
   };
   TIMEOUT_BIN = "${pkgs.coreutils}/bin/timeout";
+  CURL_BIN = "${pkgs.curl}/bin/curl";
   nativeBuildInputs = [ pkgs.pkg-config ];
   buildInputs = [ pkgs.aws-lc ];
   cargoLock.lockFile = ./Cargo.lock;

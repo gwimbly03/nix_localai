@@ -61,10 +61,11 @@ fn render(body: &Value, gif: bool) -> Result<Value> {
     };
     let mut response = local_ai::client(665)
         .post(format!("http://127.0.0.1:5031/{path}"))
+        .header("Content-Type", "application/json")
         .config()
         .http_status_as_error(false)
         .build()
-        .send_json(body)?;
+        .send(serde_json::to_vec(body)?)?;
     if response.status() != 200 {
         let mut msg = vec![];
         response

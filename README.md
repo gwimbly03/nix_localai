@@ -136,8 +136,18 @@ Home Manager modules select the packaged binaries automatically.
 - `metrics` serves aggregate counters on loopback port 5033.
 - `qwen-image-tool` handles the media MCP protocol. Only the llama.cpp
   invocation enables TinyFish search.
-- `share-filter` reads an OpenCode JSON export on stdin, checks the session
-  ID and drops tool and reasoning payloads before the viewer renders the chat.
+- `opencode-share` runs the temporary viewer, verifies session ownership,
+  filters OpenCode exports, masks secrets and renders Markdown. Its Nix
+  wrapper supplies systemd, Tailscale and OpenCode.
+- `qwen-image` serves the image editor, manages CUDA jobs and encodes
+  animated GIFs. FFmpeg handles video clips.
+- `qwen-reference` runs separately and downloads browser-selected images
+  with curl using a checked, pinned destination address.
 
-The sharing server, redaction, image worker, GIF processing and reference
-importer still use Python. Model inference stays in the CUDA backends.
+All custom services run as Rust binaries. Model inference stays in the CUDA
+backends. The first share or preview after an upgrade starts the new viewer
+on demand. Existing links retain their tokens and original expiry times.
+
+Run `nix flake check` for sandboxed integration tests. The sharing test uses
+synthetic messages and mock commands. The media test exercises the local
+HTTP endpoints, MCP, title animation and video conversion without a GPU.
