@@ -124,6 +124,57 @@ class Snapshots(unittest.TestCase):
         self.assertEqual(len(out), 3)
         self.assertNotRegex("".join(out), r"hidden|<script|<img")
 
+    def test_instruction_inside_tool_turn(self):
+        user = {"type": "user", "text": "question", "id": "q"}
+        tool = {
+            "type": "assistant",
+            "finish": "tool-calls",
+            "content": [{"type": "text", "text": "hidden"}],
+        }
+        instruction = {
+            "type": "synthetic",
+            "metadata": {"instruction": True},
+            "text": "hidden",
+        }
+        reply = {
+            "id": "a",
+            "type": "assistant",
+            "finish": "stop",
+            "content": [
+                {"type": "reasoning", "text": "hidden"},
+                {"type": "text", "text": "answer"},
+            ],
+        }
+        messages = [
+            user,
+            tool,
+            instruction,
+            tool,
+            reply,
+            {"type": "idle"},
+            {"type": "user", "text": "[Local snapshot command] hidden"},
+            reply,
+        ]
+        rows = share.transcript(messages, indexed=True)
+        self.assertEqual(list(rows), ["q", "a"])
+        self.assertIn("answer", rows["a"])
+        self.assertNotIn("hidden", "".join(rows.values()))
+        with self.assertRaisesRegex(ValueError, "No completed"):
+            share.transcript([user, tool, instruction])
+        with self.assertRaisesRegex(ValueError, "No completed"):
+            share.transcript(
+                [
+                    user,
+                    {"type": "synthetic", "metadata": {"jobID": "background"}},
+                    reply,
+                ]
+            )
+        with (
+            patch.object(share, "MAX", 5),
+            self.assertRaisesRegex(ValueError, "byte limit"),
+        ):
+            share.transcript(messages)
+
     def test_follow_and_update(self):
         sid = "ses_example1234"
         owner = share.owner_id(sid)

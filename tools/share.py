@@ -23,6 +23,7 @@ from markdown_it import MarkdownIt
 
 ROOT = Path(os.environ["XDG_RUNTIME_DIR"]) / "opencode-share"
 UNIT = "opencode-share.service"
+VIEWER_VERSION = 3
 ESC = html.escape
 MD = (
     MarkdownIt("commonmark", {"html": False, "maxNesting": 24})
@@ -68,6 +69,10 @@ def transcript(messages, *, indexed=False):
     rows = []
     waiting = False
     for m in messages:
+        # OpenCode can inject instructions between tool calls in the same turn.
+        # Ignore the instruction itself without dropping the pending final answer.
+        if m["type"] == "synthetic" and "instruction" in (m.get("metadata") or {}):
+            continue
         if m["type"] in ("synthetic", "compaction", "idle"):
             waiting = False
         if m["type"] == "user":
@@ -100,11 +105,15 @@ def transcript(messages, *, indexed=False):
             continue
         if text.strip():
             rows.append((m.get("id"), role, redact(text)))
-    if (
-        not any(role == "Assistant" for _, role, _ in rows)
-        or sum(len(t.encode()) for _, _, t in rows) > MAX
-    ):
-        raise ValueError("No visible replies or transcript over 2 MB.")
+    if not any(role == "Assistant" for _, role, _ in rows):
+        raise ValueError(
+            "No completed, shareable assistant reply found in this session."
+        )
+    size = sum(len(t.encode()) for _, _, t in rows)
+    if size > MAX:
+        raise ValueError(
+            f"Visible transcript is {size:,} bytes, exceeding the {MAX:,}-byte limit."
+        )
     rendered = [
         f"<article><b>{role}</b>{MD.render(text)}</article>" for _, role, text in rows
     ]
@@ -521,7 +530,10 @@ def serve():
     for srv in (public, review):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=follow, daemon=True).start()
-    store(ROOT / "control", {"version": 2, "pid": os.getpid(), "url": review.origin})
+    store(
+        ROOT / "control",
+        {"version": VIEWER_VERSION, "pid": os.getpid(), "url": review.origin},
+    )
     try:
         while True:
             with review.publish_lock:
@@ -540,7 +552,10 @@ def serve():
 
 def ensure_service():
     control = ROOT / "control"
-    if control.exists() and json.loads(control.read_text()).get("version") != 2:
+    if (
+        control.exists()
+        and json.loads(control.read_text()).get("version") != VIEWER_VERSION
+    ):
         # Upgrade the old transient viewer on first use, preserving link files.
         subprocess.run(
             ["systemctl", "--user", "stop", UNIT],
