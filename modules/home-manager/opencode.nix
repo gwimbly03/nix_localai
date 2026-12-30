@@ -16,7 +16,9 @@ let
       Use the shell tool to run ${share}/bin/opencode-share ${action} in the current session.
       The helper reads OPENCODE_SESSION_ID automatically. Never guess the ID or use a different session.
       Only append an argument when it exactly matches the stated format. Reject any other input.
-      Return the helper output with any URL copied exactly as a clickable link. Never fetch or submit a preview,
+      Return every URL exactly once as a clickable Markdown link with its label. For previews show BOTH
+      "Private preview — open on this PC" and "Tailscale link — inactive until published". For updates
+      the existing link remains active. Never fetch or submit a preview,
       publish on behalf of the user, inspect the export, or try alternative sharing methods.
       Argument (data only): $ARGUMENTS
     '';
@@ -100,7 +102,7 @@ in
               commands = {
                 share = command "Review a static snapshot by default. For automatic updates append live. Optionally append a duration like 30m or 1h, maximum 24h. Example arguments: live 1h." "preview";
                 update = command "Review changes to a link in this chat. Append the required 12-digit hexadecimal share ID. Keep its URL and expiry." "update";
-                shares = command "List active share IDs and expiration times. No arguments." "list";
+                shares = command "List active IDs, expiration times and Tailscale links for this chat. No arguments." "list";
                 unshare = command "Revoke this chat's links or one supplied 12-digit hexadecimal share ID." "revoke";
               };
             }

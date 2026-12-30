@@ -23,7 +23,7 @@ from markdown_it import MarkdownIt
 
 ROOT = Path(os.environ["XDG_RUNTIME_DIR"]) / "opencode-share"
 UNIT = "opencode-share.service"
-VIEWER_VERSION = 3
+VIEWER_VERSION = 4
 ESC = html.escape
 MD = (
     MarkdownIt("commonmark", {"html": False, "maxNesting": 24})
@@ -115,7 +115,8 @@ def transcript(messages, *, indexed=False):
             f"Visible transcript is {size:,} bytes, exceeding the {MAX:,}-byte limit."
         )
     rendered = [
-        f"<article><b>{role}</b>{MD.render(text)}</article>" for _, role, text in rows
+        f'<article class="{"question" if role == "You" else "answer"}"><b>{"YOU" if role == "You" else "QWEN"}</b>{MD.render(text)}</article>'
+        for _, role, text in rows
     ]
     if indexed:
         ids = [key for key, _, _ in rows]
@@ -131,13 +132,13 @@ def stamp(epoch):
     return datetime.fromtimestamp(epoch, UTC).strftime("%d %b %Y · %H:%M UTC")
 
 
-def page(title, content, live=False):
+def page(title, content, live=False, kicker="OpenCode · Private controls"):
     refresh = '<meta http-equiv="refresh" content="12">' if live else ""
     return (
         '<!doctype html><html lang="en"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta name="referrer" content="no-referrer">'
-        f"{refresh}<title>{ESC(title)}</title><style>{CSS}</style><main><h1>{ESC(title)}</h1>"
+        f"{refresh}<title>{ESC(title)}</title><style>{CSS}</style><main><b>{ESC(kicker)}</b><h1>{ESC(title)}</h1>"
         f"{content}</main></html>"
     )
 
@@ -207,12 +208,23 @@ def target(share_id, owner):
     return item
 
 
-def render_body(rows, expires, live):
-    label = "Live · Refreshes every 12 seconds" if live else "Read only"
+def render_body(rows, expires, live, title="Shared conversation"):
+    rows = list(rows)
+    replies = [i for i, row in enumerate(rows) if 'class="answer"' in row]
+    jump = ""
+    if replies:
+        idx = replies[-1]
+        rows[idx] = rows[idx].replace("<article ", '<article id="latest" ', 1)
+        jump = '<a href="#latest">Jump to the latest reply ↓</a>'
+    label = "Live · Refreshes every 12 seconds" if live else "Snapshot"
     return page(
-        "Shared conversation",
-        f"<aside>{label} · Expires {stamp(expires)}</aside>" + "".join(rows),
+        title,
+        f"<header><small>{label} · Link expires {stamp(expires)}</small>"
+        f"<p>AI-generated answers may contain mistakes. Check important details.</p>{jump}</header>"
+        + "".join(rows)
+        + "<aside>End of excerpt · Tool logs and progress updates omitted.</aside>",
         live,
+        "OpenCode · Read-only excerpt",
     )
 
 
@@ -227,14 +239,18 @@ def new_share(draft, selected, previous=None, baseline=None):
     if not pairs:
         raise ValueError("Select at least one message.")
     expires = previous["expires"] if previous else time.time() + draft["ttl"]
+    title = draft.get("title") or "Shared conversation"
     live = baseline is not None
     item = {
         "session": draft["session"],
         "expires": expires,
-        "token": previous["token"] if previous else secrets.token_urlsafe(32),
+        "token": previous["token"]
+        if previous
+        else (draft.get("reserved") or secrets.token_urlsafe(32)),
+        "title": title,
         "revision": secrets.token_hex(12),
         "included": [key for key, _ in pairs],
-        "body": render_body([row for _, row in pairs], expires, live),
+        "body": render_body([row for _, row in pairs], expires, live, title),
     }
     if live:
         # The approved rows stay frozen. Never backfill hidden history or
@@ -251,7 +267,9 @@ def refresh(path, old, rows):
     if list(rows)[: len(boundary)] != boundary:
         return
     visible = old["initial"] | dict(list(rows.items())[len(boundary) :])
-    body = render_body(visible.values(), old["expires"], True)
+    body = render_body(
+        visible.values(), old["expires"], True, old.get("title", "Shared conversation")
+    )
     if body == old["body"]:
         return
     with locked():
@@ -376,7 +394,8 @@ class Handler(BaseHTTPRequestHandler):
                 if draft.get("update")
                 else f"Publish for {draft['ttl'] // 60} minutes"
             )
-            notice = ""
+            title = ESC(draft.get("title", ""))
+            notice = "<p><strong>Step 1 of 2</strong> · Review below. Your Tailscale link becomes active only after you publish.</p>"
             if draft.get("update"):
                 mode = "live" if existing.get("sid") else "static"
                 notice = f"<p>Updating {ESC(draft['update'])} ({mode}). The URL and expiry stay the same. Select the messages you want to appear on the updated page.</p>"
@@ -409,6 +428,7 @@ class Handler(BaseHTTPRequestHandler):
                     f"{notice}<p>Anyone with the link can read and copy selected messages. Check for private details. "
                     "Automatic masking may miss secrets. Uncheck messages to omit them.</p>"
                     f'<form method="post"><input type="hidden" name="nonce" value="{draft["nonce"]}">'
+                    f'<label class="title">Public title (optional)<input name="title" maxlength="100" value="{title}" placeholder="Shared conversation"></label>'
                     f'{cards}<footer>{live_control}<button type="submit">{action}</button></footer></form>',
                 ),
             )
@@ -430,7 +450,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400, "Confirm live sharing first.")
             if not fields.get("row"):
                 return self.reply(400, "Select at least one message.")
+            draft["title"] = redact(fields.get("title", [""])[0].strip()[:100])
             prefix = self.server.tunnel.start()
+            if draft.get("prefix", prefix) != prefix:
+                return self.reply(
+                    409, "Tailscale address changed. Create a new preview."
+                )
             share_id, item = publish(draft, set(fields["row"]), follow_session)
         except ValueError:
             return self.reply(
@@ -448,10 +473,19 @@ class Handler(BaseHTTPRequestHandler):
             200,
             page(
                 "Your live link" if item.get("sid") else "Your read-only link",
-                f'<p><a href="{link}">{link}</a></p><aside>Expires {stamp(item["expires"])}</aside>'
+                f'<p><strong>Published.</strong> Send this link to anyone, even without Tailscale.</p><p class="url"><a href="{link}">{link}</a></p><aside>Expires {stamp(item["expires"])}</aside>'
                 f"<p>Revoke in OpenCode with <code>/unshare {share_id}</code>.</p>",
             ),
         )
+
+
+def tailnet_host():
+    host = json.loads(
+        subprocess.check_output(["tailscale", "status", "--json"], timeout=5)
+    )["Self"]["DNSName"].rstrip(".")
+    if not re.fullmatch(r"[a-z0-9.-]+\.ts\.net", host):
+        raise RuntimeError("Unexpected tailnet name.")
+    return host
 
 
 class Tunnel:
@@ -476,11 +510,7 @@ class Tunnel:
                 k.endswith(":10000") for k in (entry.get("Web") or {})
             ):
                 raise RuntimeError("Port 10000 is already in use.")
-        host = json.loads(
-            subprocess.check_output(["tailscale", "status", "--json"], timeout=5)
-        )["Self"]["DNSName"].rstrip(".")
-        if not re.fullmatch(r"[a-z0-9.-]+\.ts\.net", host):
-            raise RuntimeError("Unexpected tailnet name.")
+        host = tailnet_host()
         self.prefix = "https://" + host + ":10000"
         self.proc = subprocess.Popen(
             ["tailscale", "funnel", "--https=10000", self.target],
@@ -615,7 +645,10 @@ def main():
     if args.action == "serve":
         return serve()
     active = sorted(records("live"), key=lambda pair: pair[1]["expires"])
+    sid = os.environ.get("OPENCODE_SESSION_ID", "")
+    owner = owner_id(sid)
     if args.action == "list":
+        prefix = None
         for path, item in active:
             print(
                 path.stem,
@@ -623,11 +656,12 @@ def main():
                 "expires",
                 stamp(item["expires"]),
             )
+            if sid and item["session"] == owner:
+                prefix = prefix or "https://" + tailnet_host() + ":10000/"
+                print(prefix + item["token"])
         if not active:
             print("No active shares.")
         return
-    sid = os.environ.get("OPENCODE_SESSION_ID", "")
-    owner = owner_id(sid)
     if args.action == "revoke":
         targets = [
             p
@@ -651,12 +685,17 @@ def main():
         parser.error("Use preview [live] [duration]")
     ttl = duration(options[0] if options else "24h")
     rows = export(sid)
+    prefix = "https://" + tailnet_host() + ":10000"
+    reserved = previous["token"] if previous else secrets.token_urlsafe(32)
     allowed = set(previous.get("included", [])) if previous else set(rows)
     key = secrets.token_urlsafe(32)
     store(
         ROOT / (key + ".draft"),
         {
             "rows": list(rows.values()),
+            "reserved": reserved,
+            "prefix": prefix,
+            "title": previous.get("title", "") if previous else "",
             "ids": list(rows),
             "checked": [i for i, k in enumerate(rows) if k in allowed],
             "update": update,
@@ -673,6 +712,12 @@ def main():
         "Private preview on this PC (10 minutes). Review the selection and sharing mode before confirming."
     )
     print(ensure_service() + "/review/" + key)
+    print(
+        "Tailscale link (existing URL; changes require approval):"
+        if update
+        else "Tailscale link (inactive until you click Publish in the private preview):"
+    )
+    print(prefix + "/" + reserved)
 
 
 if __name__ == "__main__":

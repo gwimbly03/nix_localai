@@ -79,7 +79,7 @@ In OpenCode Build mode, use these commands with shell tools enabled.
 | `/share 30m` or `/share 1h` | Choose a lifetime between one minute and one day |
 | `/share live` or `/share live 1h` | Review the initial messages and explicitly enable automatic updates |
 | `/update <id>` | Replace this chat's selection at the same URL and original expiry |
-| `/shares` | List active IDs, sharing modes and UTC expiry times for this OS account |
+| `/shares` | List active IDs, modes, UTC expiry times and this conversation’s public links |
 | `/unshare` | Revoke all links for the current conversation |
 | `/unshare <id>` | Revoke one link by its 12-character ID |
 
@@ -87,7 +87,7 @@ The commands instruct the agent to run `opencode-share` in the current
 session. The direct shell actions are `preview [live] [duration]`, `update <id>`, `list` and
 `revoke [id]`. The preview reads OPENCODE_SESSION_ID from the shell tool.
 
-Open the 10-minute preview on the host PC. Inspect the text, uncheck
+OpenCode displays a private preview and a reserved Tailscale URL. The reserved link returns no chat until publication. Open the 10-minute preview on the host PC. Add an optional public title. Inspect the text, uncheck
 messages to exclude and press Publish. Copy the public URL from the result
 page. Anyone with the link can read and copy the snapshot without joining
 your tailnet. The URL includes your Tailscale hostname. Static snapshots are the default.

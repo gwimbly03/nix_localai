@@ -178,9 +178,9 @@ class Snapshots(unittest.TestCase):
     def test_follow_and_update(self):
         sid = "ses_example1234"
         owner = share.owner_id(sid)
-        baseline = {"a": "first", "b": "omitted", "c": "while reviewing"}
+        baseline = {"a": "first", "b": "private-row-marker", "c": "while reviewing"}
         draft = {
-            "rows": ["first", "omitted"],
+            "rows": ["first", "private-row-marker"],
             "ids": ["a", "b"],
             "ttl": 3600,
             "expires": time.time() + 60,
@@ -196,7 +196,7 @@ class Snapshots(unittest.TestCase):
         updated = share.target(ident, owner)
         self.assertIn("new reply", updated["body"])
         self.assertIn("new question", updated["body"])
-        self.assertNotIn("omitted", updated["body"])
+        self.assertNotIn("private-row-marker", updated["body"])
         self.assertNotIn("while reviewing", updated["body"])
         self.assertIn('http-equiv="refresh"', updated["body"])
         self.assertEqual(self.request(self.public, url)[0], 200)
@@ -209,7 +209,7 @@ class Snapshots(unittest.TestCase):
         self.assertEqual(live["token"], frozen["token"])
         self.assertNotIn("sid", frozen)
         self.assertNotIn('http-equiv="refresh"', frozen["body"])
-        self.assertIn("omitted", self.request(self.public, url)[1])
+        self.assertIn("private-row-marker", self.request(self.public, url)[1])
         share.refresh(path, live, baseline | {"f": "stale refresh"})
         self.assertEqual(share.target(ident, owner), frozen)
         with self.assertRaises(ValueError):
@@ -271,6 +271,43 @@ class Snapshots(unittest.TestCase):
         self.assertIn(token, body)
         self.assertIn("replacement", self.request(self.public, token)[1])
         self.assertEqual(item["expires"], share.target(path.stem, "owner")["expires"])
+
+    def test_reserved_link_and_design(self):
+        rows = share.transcript(
+            [
+                {"type": "user", "text": "test question"},
+                {
+                    "type": "assistant",
+                    "finish": "stop",
+                    "content": [{"type": "text", "text": "final answer"}],
+                },
+            ]
+        )
+        token = share.secrets.token_urlsafe(32)
+        draft = {
+            "rows": rows,
+            "reserved": token,
+            "session": "test",
+            "ttl": 60,
+            "nonce": "ok",
+            "expires": time.time() + 60,
+        }
+        key = share.secrets.token_urlsafe(32)
+        share.store(share.ROOT / (key + ".draft"), draft)
+        url = "/" + token
+        self.assertEqual(self.request(self.public, url)[0], 404)
+        fields = {"row": "0", "nonce": "ok", "title": "<topic>"}
+        status, html = self.request(self.private, "/review/" + key, "POST", fields)
+        self.assertEqual(status, 200)
+        self.assertIn(url, html)
+        code, body = self.request(self.public, url)
+        self.assertEqual(code, 200)
+        self.assertIn("&lt;topic&gt;", body)
+        self.assertIn('class="question"', body)
+        self.assertNotIn("final answer", body)
+        all_rows = share.render_body(rows, time.time() + 60, False)
+        self.assertIn("<b>QWEN</b>", all_rows)
+        self.assertIn('id="latest"', all_rows)
 
     def test_duration(self):
         self.assertEqual(share.duration("1h"), 3600)
