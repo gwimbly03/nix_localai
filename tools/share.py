@@ -1,6 +1,7 @@
 """Local OpenCode snapshot manager. The public listener serves exact read-only paths."""
 
 import argparse
+import fcntl
 import hashlib
 import html
 import json
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -62,7 +64,7 @@ def redact(s):
     return re.sub(r"/(?:home|Users)/[^/\s]+", "~", s)
 
 
-def transcript(messages):
+def transcript(messages, *, indexed=False):
     rows = []
     waiting = False
     for m in messages:
@@ -72,7 +74,7 @@ def transcript(messages):
             waiting = False
             text = m.get("text", "")
             if re.match(
-                r"^(?:/(?:share|shares|unshare)\b|\[Local snapshot command\])",
+                r"^(?:/(?:share|shares|unshare|update)\b|\[Local snapshot command\])",
                 text.strip(),
             ):
                 continue
@@ -97,25 +99,36 @@ def transcript(messages):
         else:
             continue
         if text.strip():
-            rows.append((role, redact(text)))
+            rows.append((m.get("id"), role, redact(text)))
     if (
-        not any(role == "Assistant" for role, _ in rows)
-        or sum(len(t.encode()) for _, t in rows) > MAX
+        not any(role == "Assistant" for _, role, _ in rows)
+        or sum(len(t.encode()) for _, _, t in rows) > MAX
     ):
         raise ValueError("No visible replies or transcript over 2 MB.")
-    return [f"<article><b>{role}</b>{MD.render(text)}</article>" for role, text in rows]
+    rendered = [
+        f"<article><b>{role}</b>{MD.render(text)}</article>" for _, role, text in rows
+    ]
+    if indexed:
+        ids = [key for key, _, _ in rows]
+        if not all(isinstance(key, str) and key for key in ids) or len(set(ids)) != len(
+            ids
+        ):
+            raise ValueError("Missing or duplicate OpenCode IDs.")
+        return dict(zip(ids, rendered, strict=True))
+    return rendered
 
 
 def stamp(epoch):
     return datetime.fromtimestamp(epoch, UTC).strftime("%d %b %Y · %H:%M UTC")
 
 
-def page(title, content):
+def page(title, content, live=False):
+    refresh = '<meta http-equiv="refresh" content="12">' if live else ""
     return (
         '<!doctype html><html lang="en"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta name="referrer" content="no-referrer">'
-        f"<title>{ESC(title)}</title><style>{CSS}</style><main><h1>{ESC(title)}</h1>"
+        f"{refresh}<title>{ESC(title)}</title><style>{CSS}</style><main><h1>{ESC(title)}</h1>"
         f"{content}</main></html>"
     )
 
@@ -147,20 +160,136 @@ def records(kind):
             yield path, item
 
 
-def new_share(draft, selected):
-    rows = [row for i, row in enumerate(draft["rows"]) if str(i) in selected]
-    if not rows:
+@contextmanager
+def locked():
+    # Coordinate the CLI, publisher and refresh worker across processes.
+    with (ROOT / "writes.lock").open("a") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
+def export(sid):
+    data = json.loads(
+        subprocess.check_output(
+            ["opencode", "session", "export", sid],
+            timeout=30,
+            stderr=subprocess.DEVNULL,
+        )
+    )
+    if data["info"]["id"] != sid:
+        raise ValueError("Unexpected session.")
+    return transcript(data["messages"], indexed=True)
+
+
+def owner_id(sid):
+    return hashlib.sha256(sid.encode()).hexdigest()
+
+
+def target(share_id, owner):
+    if not re.fullmatch("[a-f0-9]{12}", share_id):
+        raise ValueError("Expected a 12-character share ID.")
+    path = ROOT / (share_id + ".live")
+    try:
+        item = json.loads(path.read_text())
+    except FileNotFoundError:
+        item = {}
+    if item.get("session") != owner or item.get("expires", 0) <= time.time():
+        raise ValueError("No active link for this ID in the current conversation.")
+    return item
+
+
+def render_body(rows, expires, live):
+    label = "Live · Refreshes every 12 seconds" if live else "Read only"
+    return page(
+        "Shared conversation",
+        f"<aside>{label} · Expires {stamp(expires)}</aside>" + "".join(rows),
+        live,
+    )
+
+
+def new_share(draft, selected, previous=None, baseline=None):
+    pairs = [
+        (key, row)
+        for i, (key, row) in enumerate(
+            zip(draft.get("ids", range(len(draft["rows"]))), draft["rows"], strict=True)
+        )
+        if str(i) in selected
+    ]
+    if not pairs:
         raise ValueError("Select at least one message.")
-    expires = time.time() + draft["ttl"]
-    return {
+    expires = previous["expires"] if previous else time.time() + draft["ttl"]
+    live = baseline is not None
+    item = {
         "session": draft["session"],
         "expires": expires,
-        "token": secrets.token_urlsafe(32),
-        "body": page(
-            "Shared conversation",
-            f"<aside>Read only · Expires {stamp(expires)}</aside>" + "".join(rows),
-        ),
+        "token": previous["token"] if previous else secrets.token_urlsafe(32),
+        "revision": secrets.token_hex(12),
+        "included": [key for key, _ in pairs],
+        "body": render_body([row for _, row in pairs], expires, live),
     }
+    if live:
+        # The approved rows stay frozen. Never backfill hidden history or
+        # messages submitted between the preview and the publish click.
+        if not set(draft["ids"]).issubset(baseline):
+            raise ValueError("Transcript changed. Open a fresh preview.")
+        item.update(sid=draft["sid"], baseline=list(baseline), initial=dict(pairs))
+    return item
+
+
+def refresh(path, old, rows):
+    # If the conversation was rewound or compacted, fail closed.
+    boundary = old["baseline"]
+    if list(rows)[: len(boundary)] != boundary:
+        return
+    visible = old["initial"] | dict(list(rows.items())[len(boundary) :])
+    body = render_body(visible.values(), old["expires"], True)
+    if body == old["body"]:
+        return
+    with locked():
+        current = target(path.stem, old["session"])
+        if current.get("revision") == old["revision"]:
+            store(path, dict(old, body=body, included=list(visible)))
+
+
+def follow():
+    while True:
+        cache = {}
+        for path, item in records("live"):
+            sid = item.get("sid")
+            if not sid or owner_id(sid) != item["session"]:
+                continue
+            try:
+                if sid not in cache:
+                    cache[sid] = export(sid)
+                refresh(path, item, cache[sid])
+            except (
+                OSError,
+                ValueError,
+                KeyError,
+                TypeError,
+                subprocess.SubprocessError,
+            ):
+                # A failed read must never replace an approved snapshot.
+                continue
+        time.sleep(10)
+
+
+def publish(draft, selected, follow_session):
+    baseline = export(draft["sid"]) if follow_session else None
+    with locked():
+        if draft["expires"] <= time.time():
+            raise ValueError("Expired preview.")
+        share_id = draft.get("update")
+        previous = None
+        if share_id:
+            previous = target(share_id, draft["session"])
+            if previous.get("revision") != draft.get("revision"):
+                raise ValueError("A newer edit exists. Review again.")
+        else:
+            share_id = secrets.token_hex(6)
+        item = new_share(draft, selected, previous, baseline)
+        store(ROOT / (share_id + ".live"), item)
+        return share_id, item
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -222,9 +351,45 @@ class Handler(BaseHTTPRequestHandler):
                 break
         else:
             return self.reply()
+        if draft.get("update"):
+            try:
+                existing = target(draft["update"], draft["session"])
+                if existing.get("revision") != draft.get("revision"):
+                    return self.reply(
+                        409, "This link has changed. Request another update."
+                    )
+            except ValueError:
+                return self.reply()
         if self.command != "POST":
+            checks = set(draft.get("checked", range(len(draft["rows"]))))
+            action = (
+                "Update this link"
+                if draft.get("update")
+                else f"Publish for {draft['ttl'] // 60} minutes"
+            )
+            notice = ""
+            if draft.get("update"):
+                mode = "live" if existing.get("sid") else "static"
+                notice = f"<p>Updating {ESC(draft['update'])} ({mode}). The URL and expiry stay the same. Select the messages you want to appear on the updated page.</p>"
+            live_control = ""
+            if draft.get("follow") or draft.get("update"):
+                required = (
+                    "required"
+                    if draft.get("follow") and not draft.get("update")
+                    else ""
+                )
+                live_control = (
+                    "<p><strong>Live sharing</strong> · Anyone with this link will see future prompts and final replies automatically. "
+                    "They may contain private information. "
+                    + (
+                        "Leave unchecked to freeze the link as a snapshot. "
+                        if draft.get("update")
+                        else ""
+                    )
+                    + f'</p><label style="float:none"><input type="checkbox" name="follow" value="yes" {required}> Include future messages automatically</label><p></p>'
+                )
             cards = "".join(
-                f'<section><label><input type="checkbox" name="row" value="{i}" checked> Include</label>{r}</section>'
+                f'<section><label><input type="checkbox" name="row" value="{i}" {"checked" if i in checks else ""}> Include</label>{r}</section>'
                 for i, r in enumerate(draft["rows"])
             )
             return self.reply(
@@ -232,10 +397,10 @@ class Handler(BaseHTTPRequestHandler):
                 page(
                     "Review before sharing",
                     f"<aside>Private preview · expires {stamp(draft['expires'])}</aside>"
-                    "<p>Anyone with the link can read and copy selected messages. Check for private details. "
+                    f"{notice}<p>Anyone with the link can read and copy selected messages. Check for private details. "
                     "Automatic masking may miss secrets. Uncheck messages to omit them.</p>"
                     f'<form method="post"><input type="hidden" name="nonce" value="{draft["nonce"]}">'
-                    f'{cards}<footer><button type="submit">Publish for {draft["ttl"] // 60} minutes</button></footer></form>',
+                    f'{cards}<footer>{live_control}<button type="submit">{action}</button></footer></form>',
                 ),
             )
         length = self.headers.get("Content-Length", "")
@@ -249,23 +414,31 @@ class Handler(BaseHTTPRequestHandler):
         if fields.get("nonce") != [draft["nonce"]]:
             return self.reply(403)
         try:
-            item = new_share(draft, set(fields.get("row", [])))
+            follow_session = fields.get("follow") == ["yes"]
+            if follow_session and not (draft.get("follow") or draft.get("update")):
+                return self.reply(403)
+            if draft.get("follow") and not draft.get("update") and not follow_session:
+                return self.reply(400, "Confirm live sharing first.")
+            if not fields.get("row"):
+                return self.reply(400, "Select at least one message.")
             prefix = self.server.tunnel.start()
-            if draft["expires"] <= time.time():
-                return self.reply()
-        except (ValueError, RuntimeError, subprocess.SubprocessError, OSError):
+            share_id, item = publish(draft, set(fields["row"]), follow_session)
+        except ValueError:
+            return self.reply(
+                409,
+                "Link or preview changed. Create a fresh preview in the original conversation.",
+            )
+        except (RuntimeError, subprocess.SubprocessError, OSError):
             return self.reply(
                 503,
                 "Nothing published. Check your selection and Tailscale Funnel on port 10000, then retry.",
             )
-        share_id = secrets.token_hex(6)
-        store(ROOT / (share_id + ".live"), item)
         path.unlink(missing_ok=True)
         link = ESC(prefix + "/" + item["token"])
         self.reply(
             200,
             page(
-                "Your read-only link",
+                "Your live link" if item.get("sid") else "Your read-only link",
                 f'<p><a href="{link}">{link}</a></p><aside>Expires {stamp(item["expires"])}</aside>'
                 f"<p>Revoke in OpenCode with <code>/unshare {share_id}</code>.</p>",
             ),
@@ -347,7 +520,8 @@ def serve():
     review.publish_lock = threading.Lock()
     for srv in (public, review):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-    store(ROOT / "control", {"pid": os.getpid(), "url": review.origin})
+    threading.Thread(target=follow, daemon=True).start()
+    store(ROOT / "control", {"version": 2, "pid": os.getpid(), "url": review.origin})
     try:
         while True:
             with review.publish_lock:
@@ -365,6 +539,15 @@ def serve():
 
 
 def ensure_service():
+    control = ROOT / "control"
+    if control.exists() and json.loads(control.read_text()).get("version") != 2:
+        # Upgrade the old transient viewer on first use, preserving link files.
+        subprocess.run(
+            ["systemctl", "--user", "stop", UNIT],
+            check=False,
+            stderr=subprocess.DEVNULL,
+        )
+        control.unlink(missing_ok=True)
     for i in range(40):
         if i in (0, 20):
             subprocess.run(
@@ -408,9 +591,8 @@ def main():
         raise RuntimeError("Unsafe runtime directory")
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="action", required=True)
-    sub.add_parser("preview").add_argument(
-        "duration", type=duration, nargs="?", default="24h"
-    )
+    sub.add_parser("preview").add_argument("options", nargs="*")
+    sub.add_parser("update").add_argument("id")
     sub.add_parser("list")
     sub.add_parser("revoke").add_argument("id", nargs="?")
     sub.add_parser("serve")
@@ -420,41 +602,60 @@ def main():
     active = sorted(records("live"), key=lambda pair: pair[1]["expires"])
     if args.action == "list":
         for path, item in active:
-            print(path.stem, "expires", stamp(item["expires"]))
+            print(
+                path.stem,
+                "live" if item.get("sid") else "snapshot",
+                "expires",
+                stamp(item["expires"]),
+            )
         if not active:
             print("No active shares.")
         return
     sid = os.environ.get("OPENCODE_SESSION_ID", "")
-    owner = hashlib.sha256(sid.encode()).hexdigest()
+    owner = owner_id(sid)
     if args.action == "revoke":
         targets = [
             p
             for p, r in active
             if (p.stem == args.id if args.id else sid and r["session"] == owner)
         ]
-        for p in targets:
-            p.unlink(missing_ok=True)
+        with locked():
+            for p in targets:
+                p.unlink(missing_ok=True)
         print(f"Revoked {len(targets)} link(s).")
         return
     if not re.fullmatch(r"ses_[A-Za-z0-9_-]+", sid):
         raise RuntimeError("Run from the current OpenCode session.")
-    raw = subprocess.check_output(["opencode", "session", "export", sid], timeout=45)
-    data = json.loads(raw)
-    if data["info"]["id"] != sid:
-        raise RuntimeError("Unexpected session.")
+    update = args.id if args.action == "update" else None
+    previous = target(update, owner) if update else None
+    options = [] if update else args.options
+    live = options[:1] == ["live"]
+    if live:
+        options = options[1:]
+    if len(options) > 1:
+        parser.error("Use preview [live] [duration]")
+    ttl = duration(options[0] if options else "24h")
+    rows = export(sid)
+    allowed = set(previous.get("included", [])) if previous else set(rows)
     key = secrets.token_urlsafe(32)
     store(
         ROOT / (key + ".draft"),
         {
-            "rows": transcript(data["messages"]),
-            "ttl": args.duration,
+            "rows": list(rows.values()),
+            "ids": list(rows),
+            "checked": [i for i, k in enumerate(rows) if k in allowed],
+            "update": update,
+            "revision": previous.get("revision") if previous else None,
+            "follow": live,
+            "sid": sid,
+            "ttl": ttl,
             "session": owner,
             "nonce": secrets.token_urlsafe(32),
             "expires": time.time() + 600,
         },
     )
     print(
-        "Private preview on this PC (10 minutes). Review and click Publish to get a public link."
+        "Private preview on this PC (10 minutes). Review the selection and sharing mode before confirming."
     )
     print(ensure_service() + "/review/" + key)
 
@@ -462,5 +663,11 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        argparse.ArgumentTypeError,
+        subprocess.SubprocessError,
+    ) as exc:
         sys.exit(str(exc))

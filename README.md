@@ -77,19 +77,41 @@ In OpenCode Build mode, use these commands with shell tools enabled.
 | --- | --- |
 | `/share` | Prepare a private preview for a 24-hour snapshot |
 | `/share 30m` or `/share 1h` | Choose a lifetime between one minute and one day |
-| `/shares` | List active IDs and UTC expiry times for this OS account |
+| `/share live` or `/share live 1h` | Review the initial messages and explicitly enable automatic updates |
+| `/update <id>` | Replace this chat's selection at the same URL and original expiry |
+| `/shares` | List active IDs, sharing modes and UTC expiry times for this OS account |
 | `/unshare` | Revoke all links for the current conversation |
 | `/unshare <id>` | Revoke one link by its 12-character ID |
 
 The commands instruct the agent to run `opencode-share` in the current
-session. The direct shell actions are `preview [duration]`, `list` and
+session. The direct shell actions are `preview [live] [duration]`, `update <id>`, `list` and
 `revoke [id]`. The preview reads OPENCODE_SESSION_ID from the shell tool.
 
 Open the 10-minute preview on the host PC. Inspect the text, uncheck
 messages to exclude and press Publish. Copy the public URL from the result
 page. Anyone with the link can read and copy the snapshot without joining
-your tailnet. The URL includes your Tailscale hostname. Later chat messages
-stay private. A fresh snapshot gets its own URL and expiry.
+your tailnet. The URL includes your Tailscale hostname. Static snapshots are the default.
+Each new link gets its own URL and expiry.
+
+### Updating an existing link
+
+Run `/shares` and copy the 12-character ID. In the original conversation,
+run `/update <id>` and open the local review page. Select the messages to
+show. Older links without selection history start with all messages unchecked.
+Confirming replaces the page at the same address. Static viewers should
+reload the page to see the changes.
+
+Check **Include future messages automatically** to switch to live mode.
+Leave it unchecked to freeze the approved selection, including when editing
+a live link. Closing the preview without submitting makes no changes.
+
+**Live links publish future prompts and final replies without further review.**
+Only use them for a conversation you intend to keep sharing. The viewer
+polls OpenCode every 10 seconds and live pages refresh every 12 seconds.
+An unavailable session, reordered history or an oversized export can
+leave the last page in place. Use `/update` to review the latest selection
+or `/unshare` to revoke. Unchecked history stays hidden. Live mode stores
+the session ID locally in the private runtime directory for polling.
 
 The viewer serves text and Markdown. It excludes attachments, separate
 reasoning parts and tool records. Automatic masking is best effort. Review

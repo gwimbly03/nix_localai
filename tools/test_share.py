@@ -124,6 +124,103 @@ class Snapshots(unittest.TestCase):
         self.assertEqual(len(out), 3)
         self.assertNotRegex("".join(out), r"hidden|<script|<img")
 
+    def test_follow_and_update(self):
+        sid = "ses_example1234"
+        owner = share.owner_id(sid)
+        baseline = {"a": "first", "b": "omitted", "c": "while reviewing"}
+        draft = {
+            "rows": ["first", "omitted"],
+            "ids": ["a", "b"],
+            "ttl": 3600,
+            "expires": time.time() + 60,
+            "session": owner,
+            "sid": sid,
+            "follow": True,
+        }
+        with patch.object(share, "export", return_value=baseline):
+            ident, live = share.publish(draft, {"0"}, True)
+        path = share.ROOT / (ident + ".live")
+        url = "/" + live["token"]
+        share.refresh(path, live, baseline | {"d": "new question", "e": "new reply"})
+        updated = share.target(ident, owner)
+        self.assertIn("new reply", updated["body"])
+        self.assertIn("new question", updated["body"])
+        self.assertNotIn("omitted", updated["body"])
+        self.assertNotIn("while reviewing", updated["body"])
+        self.assertIn('http-equiv="refresh"', updated["body"])
+        self.assertEqual(self.request(self.public, url)[0], 200)
+        with self.assertRaises(ValueError):
+            share.target(ident, "other-session")
+        edit = draft | {"update": ident, "revision": live["revision"]}
+        ident2, frozen = share.publish(edit, {"1"}, False)
+        self.assertEqual(ident, ident2)
+        self.assertEqual(live["expires"], frozen["expires"])
+        self.assertEqual(live["token"], frozen["token"])
+        self.assertNotIn("sid", frozen)
+        self.assertNotIn('http-equiv="refresh"', frozen["body"])
+        self.assertIn("omitted", self.request(self.public, url)[1])
+        share.refresh(path, live, baseline | {"f": "stale refresh"})
+        self.assertEqual(share.target(ident, owner), frozen)
+        with self.assertRaises(ValueError):
+            share.publish(edit, {"0"}, False)
+        path.unlink()
+        with self.assertRaises(ValueError):
+            share.refresh(path, live, baseline | {"f": "late"})
+        with self.assertRaises(ValueError):
+            share.publish(edit, {"0"}, False)
+        self.assertFalse(path.exists())
+
+    def test_live_confirmation(self):
+        key = share.secrets.token_urlsafe(32)
+        path = "/review/" + key
+        draft = {
+            "rows": ["ok"],
+            "ids": ["m"],
+            "session": "test",
+            "ttl": 60,
+            "nonce": "n",
+            "expires": time.time() + 60,
+            "follow": True,
+            "sid": "ses_test",
+        }
+        share.store(share.ROOT / (key + ".draft"), draft)
+        self.assertIn("future prompts", self.request(self.private, path)[1])
+        form = {"row": "0", "nonce": "n"}
+        self.assertEqual(self.request(self.private, path, "POST", form)[0], 400)
+        with patch.object(share, "export", return_value={"m": "ok"}):
+            self.assertEqual(
+                self.request(self.private, path, "POST", form | {"follow": "yes"})[0],
+                200,
+            )
+        self.assertEqual(len(list(share.records("live"))), 1)
+
+    def test_update_http(self):
+        token = self.publish("owner")
+        path, item = next(share.records("live"))
+        draft = {
+            "rows": ["replacement"],
+            "ids": ["a"],
+            "session": "owner",
+            "nonce": "n",
+            "expires": time.time() + 60,
+            "update": path.stem,
+            "revision": item["revision"],
+            "checked": [],
+        }
+        key = share.secrets.token_urlsafe(32)
+        share.store(share.ROOT / (key + ".draft"), draft)
+        url = "/review/" + key
+        status, preview = self.request(self.private, url)
+        self.assertEqual(status, 200)
+        self.assertNotIn('value="0" checked', preview)
+        status, body = self.request(
+            self.private, url, "POST", {"row": "0", "nonce": "n"}
+        )
+        self.assertEqual(status, 200)
+        self.assertIn(token, body)
+        self.assertIn("replacement", self.request(self.public, token)[1])
+        self.assertEqual(item["expires"], share.target(path.stem, "owner")["expires"])
+
     def test_duration(self):
         self.assertEqual(share.duration("1h"), 3600)
         self.assertEqual(share.duration("24h"), 86400)

@@ -98,7 +98,8 @@ in
             }
             // lib.optionalAttrs cfg.sharing.enable {
               commands = {
-                share = command "Review this chat locally before publishing. Optional duration like 30m or 1h, maximum 24h." "preview";
+                share = command "Review a static snapshot by default. For automatic updates append live. Optionally append a duration like 30m or 1h, maximum 24h. Example arguments: live 1h." "preview";
+                update = command "Review changes to a link in this chat. Append the required 12-digit hexadecimal share ID. Keep its URL and expiry." "update";
                 shares = command "List active share IDs and expiration times. No arguments." "list";
                 unshare = command "Revoke this chat's links or one supplied 12-digit hexadecimal share ID." "revoke";
               };
