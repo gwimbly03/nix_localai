@@ -5,6 +5,8 @@ OpenCode and a read-only performance dashboard. Targets x86-64 Linux
 with NVIDIA CUDA. The host supplies the NVIDIA driver, user account,
 unfree package policy and network access rules.
 
+See the [Megatronus access and setup guide](runtime/README.md) for host-specific details.
+
 ## Setup
 
 Add the input to your flake and pass inputs to both module systems.
@@ -23,7 +25,7 @@ imports = [ inputs.local-ai.nixosModules.default ];
 services.localAI = {
   enable = true;
   user = "alice";
-  presetsDir = "/home/alice/ai-config";
+  presetsDir = "/home/alice/Documents/local-ai/runtime";
 };
 ```
 
@@ -33,17 +35,19 @@ In the Home Manager module for that user use
 imports = [ inputs.local-ai.homeManagerModules.default ];
 programs.localAI = {
   enable = true;
-  configDir = "/home/alice/ai-config";
+  configDir = "/home/alice/Documents/local-ai/runtime";
 };
 ```
 
-Create that directory with editable AGENTS.md and models.ini. Home Manager
-links them outside the store. Keep secrets out of the directory because
-the inference service mounts it read-only. Omit configDir to manage the
-files yourself. The default presets path is ~/.config/llama.cpp and
-the default models directory is ~/Models. Run
-`nix build --no-link --print-out-paths` here for the starter presets.
-Copy the resulting file to a writable models.ini or merge existing presets.
+Clone this repository into `~/Documents/local-ai` before activating the host.
+Home Manager links `runtime/AGENTS.md` and `runtime/models.ini` outside the
+Nix store. The inference service mounts `runtime/` read-only. Keep credentials
+out of this directory. The checkout must remain available after activation.
+
+Edit the linked files without rebuilding. Start a fresh OpenCode session for
+instruction changes and reload the idle router for preset changes. The default
+flake package exports the same presets. Keep model weights in `~/Models`.
+For another checkout location, set both directory options to its runtime folder.
 
 ## Services
 
