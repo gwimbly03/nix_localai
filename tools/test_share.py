@@ -338,6 +338,38 @@ class Snapshots(unittest.TestCase):
             self.assertNotIn(other, result)
             self.assertFalse(list(share.records("draft")))
 
+    def test_direct_commands(self):
+        def command(*args):
+            with (
+                patch.object(sys, "argv", ["helper", "share", *args]),
+                patch("sys.stdout", new_callable=io.StringIO) as out,
+            ):
+                share.main()
+                return out.getvalue()
+
+        with (
+            patch.dict(share.os.environ, {"OPENCODE_SESSION_ID": "ses_here"}),
+            patch.object(
+                share, "export", return_value={"q": "question", "a": "answer"}
+            ),
+            patch.object(share, "ensure_service", return_value=self.private.origin),
+            patch.object(share, "tailnet_host", return_value="example.invalid"),
+        ):
+            self.assertIn("No active shares", command("list"))
+            self.assertIn("/review/", command("preview"))
+            self.assertFalse(list(share.records("live")))
+            for args in [(), ("live", "1h")]:
+                result = command(*args)
+                self.assertNotIn("/review/", result)
+                url = re.search(r":10000(/[A-Za-z0-9_-]{43})", result)[1]
+                status, body = self.request(self.public, url)
+                self.assertEqual(status, 200)
+                self.assertIn("answer", body)
+                self.assertEqual('http-equiv="refresh"' in body, bool(args))
+                self.assertIn(url, command("list"))
+            self.assertEqual(len(list(share.records("live"))), 2)
+            self.assertEqual(len(list(share.records("draft"))), 1)
+
     def test_duration(self):
         self.assertEqual(share.duration("1h"), 3600)
         self.assertEqual(share.duration("24h"), 86400)

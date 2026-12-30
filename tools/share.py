@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import hashlib
 import html
+import http.client
 import json
 import os
 import re
@@ -17,13 +18,13 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from markdown_it import MarkdownIt
 
 ROOT = Path(os.environ["XDG_RUNTIME_DIR"]) / "opencode-share"
 UNIT = "opencode-share.service"
-VIEWER_VERSION = 4
+VIEWER_VERSION = 5
 ESC = html.escape
 MD = (
     MarkdownIt("commonmark", {"html": False, "maxNesting": 24})
@@ -137,7 +138,6 @@ def page(title, content, live=False, kicker="OpenCode · Private controls"):
     return (
         '<!doctype html><html lang="en"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<meta name="referrer" content="no-referrer">'
         f"{refresh}<title>{ESC(title)}</title><style>{CSS}</style><main><b>{ESC(kicker)}</b><h1>{ESC(title)}</h1>"
         f"{content}</main></html>"
     )
@@ -336,7 +336,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "private, no-store")
-        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Referrer-Policy", "no-referrer" if self.server.public else "same-origin"
+        )
         self.send_header("X-Robots-Tag", "noindex, nofollow, nosnippet, noarchive")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
@@ -438,7 +440,10 @@ class Handler(BaseHTTPRequestHandler):
             or not re.fullmatch("[0-9]{1,5}", length)
             or self.headers.get_content_type() != "application/x-www-form-urlencoded"
         ):
-            return self.reply(403)
+            return self.reply(
+                403,
+                "Could not verify the preview form. Open it on the host PC and try again.",
+            )
         fields = parse_qs(self.rfile.read(int(length)).decode("ascii", "replace"))
         if fields.get("nonce") != [draft["nonce"]]:
             return self.reply(403)
@@ -625,6 +630,46 @@ def ensure_service():
     )
 
 
+def direct_share(key, draft):
+    """Use the private listener to bring up Funnel and commit the share once."""
+    origin = ensure_service()
+    if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", origin):
+        raise RuntimeError("Unexpected viewer address.")
+    fields = {"row": draft["checked"], "nonce": draft["nonce"]}
+    if draft["follow"]:
+        fields["follow"] = "yes"
+    conn = http.client.HTTPConnection("127.0.0.1", urlsplit(origin).port, timeout=60)
+    try:
+        conn.request(
+            "POST",
+            "/review/" + key,
+            urlencode(fields, doseq=True),
+            {"Origin": origin, "Content-Type": "application/x-www-form-urlencoded"},
+        )
+        response = conn.getresponse()
+        if response.status != 200:
+            raise RuntimeError(
+                f"Share failed (HTTP {response.status}). Check /share list and Tailscale Funnel."
+            )
+        response.read()
+    finally:
+        conn.close()
+    for path, item in records("live"):
+        if item["session"] == draft["session"] and item["token"] == draft["reserved"]:
+            print(
+                "Public read-only link",
+                "(live, includes future prompts and replies)"
+                if item.get("sid")
+                else "(snapshot)",
+            )
+            print(draft["prefix"] + "/" + item["token"])
+            print(
+                f"Expires {stamp(item['expires'])} · Revoke with /unshare {path.stem}"
+            )
+            return
+    raise RuntimeError("Could not verify the new link. Check /share list.")
+
+
 def main():
     os.umask(0o077)
     ROOT.mkdir(mode=0o700, exist_ok=True)
@@ -636,14 +681,17 @@ def main():
         raise RuntimeError("Unsafe runtime directory")
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("share").add_argument("options", nargs="*")
     sub.add_parser("preview").add_argument("options", nargs="*")
     sub.add_parser("update").add_argument("id")
     sub.add_parser("list")
     sub.add_parser("revoke").add_argument("id", nargs="?")
     sub.add_parser("serve")
     args = parser.parse_args()
-    # OpenCode sends /share arguments to preview. Dispatch list before any export.
-    if args.action == "preview" and args.options == ["list"]:
+    if args.action == "share" and args.options[:1] == ["preview"]:
+        args.action = "preview"
+        args.options = args.options[1:]
+    if args.action in ("preview", "share") and args.options == ["list"]:
         args.action = "list"
     if args.action == "serve":
         return serve()
@@ -685,32 +733,37 @@ def main():
     if live:
         options = options[1:]
     if len(options) > 1:
-        parser.error("Use preview [live] [duration]")
+        parser.error("Use share [preview] [live] [duration]")
     ttl = duration(options[0] if options else "24h")
     rows = export(sid)
     prefix = "https://" + tailnet_host() + ":10000"
     reserved = previous["token"] if previous else secrets.token_urlsafe(32)
     allowed = set(previous.get("included", [])) if previous else set(rows)
     key = secrets.token_urlsafe(32)
-    store(
-        ROOT / (key + ".draft"),
-        {
-            "rows": list(rows.values()),
-            "reserved": reserved,
-            "prefix": prefix,
-            "title": previous.get("title", "") if previous else "",
-            "ids": list(rows),
-            "checked": [i for i, k in enumerate(rows) if k in allowed],
-            "update": update,
-            "revision": previous.get("revision") if previous else None,
-            "follow": live,
-            "sid": sid,
-            "ttl": ttl,
-            "session": owner,
-            "nonce": secrets.token_urlsafe(32),
-            "expires": time.time() + 600,
-        },
-    )
+    draft = {
+        "rows": list(rows.values()),
+        "reserved": reserved,
+        "prefix": prefix,
+        "title": previous.get("title", "") if previous else "",
+        "ids": list(rows),
+        "checked": [i for i, k in enumerate(rows) if k in allowed],
+        "update": update,
+        "revision": previous.get("revision") if previous else None,
+        "follow": live,
+        "sid": sid,
+        "ttl": ttl,
+        "session": owner,
+        "nonce": secrets.token_urlsafe(32),
+        "expires": time.time() + 600,
+    }
+    path = ROOT / (key + ".draft")
+    store(path, draft)
+    if args.action == "share":
+        try:
+            direct_share(key, draft)
+        finally:
+            path.unlink(missing_ok=True)
+        return
     print(
         "Private preview on this PC (10 minutes). Review the selection and sharing mode before confirming."
     )
@@ -730,6 +783,7 @@ if __name__ == "__main__":
         OSError,
         RuntimeError,
         ValueError,
+        http.client.HTTPException,
         argparse.ArgumentTypeError,
         subprocess.SubprocessError,
     ) as exc:

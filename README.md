@@ -75,23 +75,24 @@ In OpenCode Build mode, use these commands with shell tools enabled.
 
 | Command | Action |
 | --- | --- |
-| `/share` | Prepare a private preview for a 24-hour snapshot |
+| `/share` | Immediately publish a 24-hour read-only snapshot |
 | `/share 30m` or `/share 1h` | Choose a lifetime between one minute and one day |
-| `/share live` or `/share live 1h` | Review the initial messages and explicitly enable automatic updates |
+| `/share live` or `/share live 1h` | Immediately publish with automatic updates |
+| `/share preview` or `/share preview live` | Review the selection privately before publishing |
 | `/update <id>` | Replace this chat's selection at the same URL and original expiry |
 | `/share list` or `/shares` | List active IDs, modes, UTC expiry times and this conversation’s public links |
 | `/unshare` | Revoke all links for the current conversation |
 | `/unshare <id>` | Revoke one link by its 12-character ID |
 
-The commands instruct the agent to run `opencode-share` in the current
-session. The direct shell actions are `preview [live] [duration]`, `update <id>`, `list` and
-`revoke [id]`. The preview reads OPENCODE_SESSION_ID from the shell tool.
+The agent runs `opencode-share share [live] [duration]` in the current shell
+using OPENCODE_SESSION_ID. It returns a public Tailscale Funnel URL, ID
+and expiry. Anyone with the link can read and copy the conversation
+without joining your tailnet. The hostname is visible in the URL.
 
-OpenCode displays a private preview and a reserved Tailscale URL. The reserved link returns no chat until publication. Open the 10-minute preview on the host PC. Add an optional public title. Inspect the text, uncheck
-messages to exclude and press Publish. Copy the public URL from the result
-page. Anyone with the link can read and copy the snapshot without joining
-your tailnet. The URL includes your Tailscale hostname. Static snapshots are the default.
-Each new link gets its own URL and expiry.
+Direct sharing includes every eligible user message and final reply.
+Use `/share preview` before sharing sensitive chats. Open the ten-minute
+local review URL to choose messages and add a public title. Only this
+optional workflow and edits require approval in the browser.
 
 ### Updating an existing link
 

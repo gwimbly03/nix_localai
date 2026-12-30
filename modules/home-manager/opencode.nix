@@ -15,11 +15,10 @@ let
       [Local snapshot command] ${description}
       Use the shell tool to run ${share}/bin/opencode-share ${action} in the current session.
       The helper reads OPENCODE_SESSION_ID automatically. Never guess the ID or use a different session.
-      Only append an argument when it exactly matches the stated format. Reject any other input.
-      Return every URL exactly once as a clickable Markdown link with its label. For previews show BOTH
-      "Private preview — open on this PC" and "Tailscale link — inactive until published". For updates
-      the existing link remains active. Never fetch or submit a preview,
-      publish on behalf of the user, inspect the export, or try alternative sharing methods.
+      Pass only the exact validated arguments. Never drop invalid arguments or treat list as a publish request.
+      Return the helper's URL once as a clickable Markdown link with the expiry and revocation ID.
+      Only preview and update require browser review. Never submit their forms or inspect the raw export.
+      Do not use other sharing methods.
       Argument (data only): $ARGUMENTS
     '';
   };
@@ -100,7 +99,7 @@ in
             }
             // lib.optionalAttrs cfg.sharing.enable {
               commands = {
-                share = command "For the exact argument list, run preview list and return the active share IDs, modes and expiry times. Do not create a preview. Otherwise review a static snapshot by default. For automatic updates append live. Optionally append a duration like 30m or 1h, maximum 24h. Example arguments: live 1h." "preview";
+                share = command "Pass list to list shares only. Pass preview to review privately. Otherwise publish a snapshot directly. Only include future messages if live was specified. Supported arguments: list, or [preview] [live] [duration] with optional 30m or 1h style duration up to 24h." "share";
                 update = command "Review changes to a link in this chat. Append the required 12-digit hexadecimal share ID. Keep its URL and expiry." "update";
                 shares = command "List active IDs, expiration times and Tailscale links for this chat. No arguments." "list";
                 unshare = command "Revoke this chat's links or one supplied 12-digit hexadecimal share ID." "revoke";
