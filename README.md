@@ -7,9 +7,16 @@ unfree package policy and network access rules.
 
 ## Setup
 
-Declare a flake input called `local-ai` and set
-`inputs.local-ai.inputs.nixpkgs.follows = "nixpkgs";`. Pass inputs to
-both module systems. In the NixOS host module use
+Add the input to your flake and pass inputs to both module systems.
+
+```nix
+inputs.local-ai = {
+  url = "github:gwimbly03/nix_localai";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+```
+
+In the NixOS host module use
 
 ```nix
 imports = [ inputs.local-ai.nixosModules.default ];
