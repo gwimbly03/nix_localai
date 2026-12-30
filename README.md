@@ -63,3 +63,43 @@ Run `nix flake check --no-build` and test host changes with
 checkout. The chat UI patches depend on llama.cpp in the host's nixpkgs.
 Keep config/qwen-profiles.nix IDs consistent with editable profiles.
 Image model revisions are in modules/nixos/qwen-image.nix.
+
+## Temporary OpenCode links
+
+Enable `programs.localAI.sharing.enable = true;` alongside
+`programs.localAI.enable` in Home Manager. The user must be able to run
+Tailscale Funnel on HTTPS port 10000. Keep that port dedicated to this
+viewer. No port is opened by installing the package.
+
+In OpenCode Build mode, use these commands with shell tools enabled.
+
+| Command | Action |
+| --- | --- |
+| `/share` | Prepare a private preview for a 24-hour snapshot |
+| `/share 30m` or `/share 1h` | Choose a lifetime between one minute and one day |
+| `/shares` | List active IDs and UTC expiry times for this OS account |
+| `/unshare` | Revoke all links for the current conversation |
+| `/unshare <id>` | Revoke one link by its 12-character ID |
+
+The commands instruct the agent to run `opencode-share` in the current
+session. The direct shell actions are `preview [duration]`, `list` and
+`revoke [id]`. The preview reads OPENCODE_SESSION_ID from the shell tool.
+
+Open the 10-minute preview on the host PC. Inspect the text, uncheck
+messages to exclude and press Publish. Copy the public URL from the result
+page. Anyone with the link can read and copy the snapshot without joining
+your tailnet. The URL includes your Tailscale hostname. Later chat messages
+stay private. A fresh snapshot gets its own URL and expiry.
+
+The viewer serves text and Markdown. It excludes attachments, separate
+reasoning parts and tool records. Automatic masking is best effort. Review
+every message for private details, including URLs and code. A program
+running as your Linux user can also access the local preview and files.
+The public listener only accepts reads at a random path. No publisher,
+OpenCode API or chat directory is exposed by it.
+
+The helper stores drafts and snapshots in the user's runtime directory.
+The PC, user service and network must stay online. Revocation blocks new
+reads but cannot erase copies. To revoke from a terminal use
+`opencode-share list` and `opencode-share revoke <id>`. The foreground
+Funnel stops when the last link expires or is revoked.

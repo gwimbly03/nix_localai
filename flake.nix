@@ -5,6 +5,9 @@
   outputs = { self, nixpkgs }: {
     nixosModules.default = import ./modules/nixos;
     homeManagerModules.default = import ./modules/home-manager/opencode.nix;
+    packages.x86_64-linux.opencode-share = import ./tools/share.nix {
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+    };
     packages.x86_64-linux.default = nixpkgs.legacyPackages.x86_64-linux.writeText "models.ini" (import ./config/qwen-profiles.nix)
     .ini;
   };
