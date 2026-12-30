@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI performance</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e151b;color:#eef5f6;font:16px/1.5 system-ui}
+main{max-width:1000px;margin:auto;padding:5vh 5%}nav,header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+a,small{color:#80e6cb}h1{letter-spacing:-.05em;font-size:clamp(32px,6vw,52px);margin:24px 0 0}
+p,footer,dt{color:#a3b7c3}p{overflow-wrap:anywhere}h2{font-size:18px;margin:32px 0 10px}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px}
+dl div{background:#18232c;border:1px solid #2c3d49;padding:18px;border-radius:12px}
+dd{margin:6px 0;font-size:26px;font-variant-numeric:tabular-nums}dt,footer,small{font-size:14px}
+meter{width:100%;accent-color:#80e6cb}button{color:inherit;background:none;border:1px solid #506977;border-radius:8px;padding:8px 16px;cursor:pointer}
+</style>
+<main><nav><a href="/">← Chat</a><a href="/images/">Image editor</a></nav>
+<header><h1>AI performance</h1><button id="pause">Pause updates</button></header>
+<p id="state">Connecting…</p><small id="stamp"></small>
+<h2>Inference</h2><dl id="model"></dl><h2>Hardware</h2><dl id="host"></dl>
+<footer>Updates every 5 seconds while visible. Throughput is averaged between samples. Hardware readings cover the whole PC. A dash means no reading is available.</footer></main>
+<script>
+const el=id=>document.getElementById(id);
+let paused=false,busy=false;
+function card(id,label,value,unit='',max){
+ const box=document.createElement('div'),title=document.createElement('dt'),num=document.createElement('dd');
+ title.textContent=label;
+ num.textContent=value==null?'—':value+(max&&max!==100?' / '+max:'')+unit;
+ box.append(title,num);
+ if(max&&value!=null){const m=document.createElement('meter');m.max=max;m.value=value;m.setAttribute('aria-label',label);box.append(m)}
+ el(id).append(box)
+}
+async function refresh(){
+ if(paused||busy||document.hidden)return;
+ busy=true;
+ try{
+ const res=await fetch('/metrics/data',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+ if(!res.ok)throw Error();
+ const d=await res.json();
+ el('state').textContent=[d.status,d.model].filter(Boolean).join(' · ');
+ el('stamp').textContent='Updated '+new Date().toLocaleTimeString();
+ el('model').replaceChildren();el('host').replaceChildren();
+ card('model','Generation',d.predicted_tokens_seconds,' tok/s');
+ card('model','Prompt processing',d.prompt_tokens_seconds,' tok/s');
+ card('model','Active requests',d.requests_processing);
+ card('model','Queued requests',d.requests_deferred);
+ card('host','GPU utilization',d.gpu,'%',100);
+ card('host','VRAM',d.vram,' MiB',d.vramMax);
+ card('host','GPU temperature',d.temp,' °C');
+ card('host','GPU power',d.power,' W');
+ card('host','CPU utilization',d.cpu,'%',100);
+ card('host','System memory',d.ram,' GiB',d.ramMax);
+ }catch{el('state').textContent='Metrics unavailable · retrying';el('model').replaceChildren();el('host').replaceChildren()}
+ finally{busy=false}
+}
+el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'Resume updates':'Pause updates';refresh()};
+document.addEventListener('visibilitychange',refresh);refresh();setInterval(refresh,5000)
+</script></html>
