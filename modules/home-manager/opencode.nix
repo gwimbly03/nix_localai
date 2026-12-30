@@ -99,7 +99,7 @@ in
             }
             // lib.optionalAttrs cfg.sharing.enable {
               commands = {
-                share = command "Pass list to list shares only. Pass preview to review privately. Otherwise publish a snapshot directly. Only include future messages if live was specified. Supported arguments: list, or [preview] [live] [duration] with optional 30m or 1h style duration up to 24h." "share";
+                share = command "For a listing request, tell the user to use /shares and do not run the helper. Pass preview to review privately. Otherwise publish a snapshot directly. Only include future messages if live was specified. Supported arguments: [preview] [live] [duration] with optional 30m or 1h style duration up to 24h." "share";
                 update = command "Review changes to a link in this chat. Append the required 12-digit hexadecimal share ID. Keep its URL and expiry." "update";
                 shares = command "List active IDs, expiration times and Tailscale links for this chat. No arguments." "list";
                 unshare = command "Revoke this chat's links or one supplied 12-digit hexadecimal share ID." "revoke";

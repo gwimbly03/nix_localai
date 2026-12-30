@@ -310,7 +310,7 @@ class Snapshots(unittest.TestCase):
         self.assertIn("<b>QWEN</b>", all_rows)
         self.assertIn('id="latest"', all_rows)
 
-    def test_share_list_alias(self):
+    def test_shares_and_removed_alias(self):
         with (
             patch.dict(share.os.environ, {"OPENCODE_SESSION_ID": "ses_here"}),
             patch.object(
@@ -327,11 +327,13 @@ class Snapshots(unittest.TestCase):
                     share.main()
                     return out.getvalue()
 
-            self.assertEqual(listing("preview", "list"), "No active shares.\n")
+            for action in ("share", "preview"):
+                with self.assertRaisesRegex(ValueError, "Use /shares"):
+                    listing(action, "list")
+            self.assertEqual(listing("list"), "No active shares.\n")
             own = self.publish(share.owner_id("ses_here"))
             other = self.publish(share.owner_id("ses_elsewhere"))
-            result = listing("preview", "list")
-            self.assertEqual(result, listing("list"))
+            result = listing("list")
             for path, _ in share.records("live"):
                 self.assertIn(path.stem, result)
             self.assertIn(own, result)
@@ -355,7 +357,6 @@ class Snapshots(unittest.TestCase):
             patch.object(share, "ensure_service", return_value=self.private.origin),
             patch.object(share, "tailnet_host", return_value="example.invalid"),
         ):
-            self.assertIn("No active shares", command("list"))
             self.assertIn("/review/", command("preview"))
             self.assertFalse(list(share.records("live")))
             for args in [(), ("live", "1h")]:
@@ -366,7 +367,6 @@ class Snapshots(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertIn("answer", body)
                 self.assertEqual('http-equiv="refresh"' in body, bool(args))
-                self.assertIn(url, command("list"))
             self.assertEqual(len(list(share.records("live"))), 2)
             self.assertEqual(len(list(share.records("draft"))), 1)
 

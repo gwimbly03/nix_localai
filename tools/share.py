@@ -649,7 +649,7 @@ def direct_share(key, draft):
         response = conn.getresponse()
         if response.status != 200:
             raise RuntimeError(
-                f"Share failed (HTTP {response.status}). Check /share list and Tailscale Funnel."
+                f"Share failed (HTTP {response.status}). Check /shares and Tailscale Funnel."
             )
         response.read()
     finally:
@@ -667,7 +667,7 @@ def direct_share(key, draft):
                 f"Expires {stamp(item['expires'])} · Revoke with /unshare {path.stem}"
             )
             return
-    raise RuntimeError("Could not verify the new link. Check /share list.")
+    raise RuntimeError("Could not verify the new link. Check /shares.")
 
 
 def main():
@@ -692,7 +692,7 @@ def main():
         args.action = "preview"
         args.options = args.options[1:]
     if args.action in ("preview", "share") and args.options == ["list"]:
-        args.action = "list"
+        raise ValueError("Use /shares to list active links. Nothing was published.")
     if args.action == "serve":
         return serve()
     active = sorted(records("live"), key=lambda pair: pair[1]["expires"])
