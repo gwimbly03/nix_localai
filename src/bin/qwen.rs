@@ -32,9 +32,14 @@ fn stream(input: impl BufRead, mut output: impl Write) -> Result<String> {
     bail!("Response stream ended early.")
 }
 fn reply(messages: &[Value], model: &str) -> Result<String> {
+    let mut request = Vec::with_capacity(messages.len() + 1);
+    if let Some(prompt) = option_env!("LOCAL_AI_GUIDANCE") {
+        request.push(json!({"role":"system","content":prompt}));
+    }
+    request.extend_from_slice(messages);
     let response = local_ai::client(3600)
         .post("http://127.0.0.1:5030/v1/chat/completions")
-        .send_json(json!({"model":model,"messages":messages,"stream":true}))?;
+        .send_json(json!({"model":model,"messages":request,"stream":true}))?;
     stream(
         BufReader::new(response.into_body().into_reader()),
         io::stdout().lock(),

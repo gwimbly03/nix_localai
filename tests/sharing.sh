@@ -45,7 +45,7 @@ grep -q 'http-equiv="refresh"' response
 if grep -q 'private reasoning' response; then exit 1; fi
 test "$(req "$target/$secret?extra")" = 404
 test "$(req -X POST "$target/$secret")" = 405
-"$bin" list | grep -q "$secret"
+"$bin" list | grep -Fq -- "$secret"
 other=$(OPENCODE_SESSION_ID=ses_other "$bin" list)
 [[ $other == *"$id"* && $other != *"$secret"* ]]
 jq '.messages += [{"type":"user","id":"q2","text":"future question"},{"type":"assistant","id":"a2","finish":"stop","content":[{"type":"text","text":"future reply"}]}]' export.json >next

@@ -156,6 +156,15 @@ Run `nix flake check` for sandboxed integration tests. The sharing test uses
 synthetic messages and mock commands. The media test exercises the local
 HTTP endpoints, MCP, title animation and video conversion without a GPU.
 
+## Shared instructions
+
+Edit the marked shared section of `runtime/AGENTS.md` for all chat models.
+OpenCode reads the linked file. Rebuild the flake and refresh the browser
+to update llama.cpp chat and the packaged terminal clients. Keep private
+paths, host details and app-specific commands outside the shared section.
+The browser bundle contains the shared text. Chats and tool permissions
+remain separate. Direct API clients supply their own instructions.
+
 ## Chat models and updates
 
 Choose Qwen4 35B, Muse Glimmer 1.5 30B or NemoChonk Nano 95B A7B Preview

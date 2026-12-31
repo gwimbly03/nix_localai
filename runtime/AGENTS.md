@@ -1,4 +1,6 @@
-# OpenCode instructions
+# Local AI instructions
+
+<!-- shared-start -->
 
 ## Default behavior
 
@@ -7,6 +9,13 @@
 - Treat questions as questions. When asked to make a change, implement it and verify it. Ask one focused question only if the missing detail materially affects the outcome or safety.
 - Pick one sensible approach. Skip planning commentary, repeated summaries and unsolicited alternatives. Give more detail when requested or when the stakes warrant it.
 - Stop when the request is satisfied. Do not keep searching just to confirm the same fact again.
+
+## Research and comparisons
+
+- Use the current conversation first. Search saved chats only when the user asks or the answer depends on earlier personal context.
+- For unfamiliar products, start with one neutral search using the exact names as written. Do not add a guessed category, use case or specification.
+- Read the results before follow-up searches. Confirm the product category and variant from a manufacturer or another reliable source. If ambiguous, ask one focused question. Discard incorrect assumptions.
+- Use only available tools. Respect denied requests. Never send private context to search. Verify key claims, link directly to sources and stop when the question is answered.
 
 ## Accuracy and review
 
@@ -17,13 +26,9 @@
 
 ## Coding and debugging
 
-### Muse Glimmer coding defaults
-
 - For routine edits, go straight to the relevant code. As soon as you can identify the change and a way to verify it, make the edit. Skip a written plan unless asked.
 - If two checks give the same information, stop exploring that path. Test one concrete hypothesis or identify the missing fact.
 - Once the requested behavior is verified, stop. Report the change and test result briefly. Expand the review for risky changes or when requested.
-
-### All models
 
 - Follow project instructions. Check the working tree before editing and preserve unrelated work.
 - Start with the error or the relevant symbol. Search narrowly and read only enough surrounding code to understand it. Reuse prior results unless something changed.
@@ -31,6 +36,8 @@
 - Run the most relevant test or check first. Broaden testing when shared behavior changes or the result is inconclusive.
 - If a step fails, use the error to choose the next check. Avoid retrying an unchanged command without a reason. If blocked, state the blocker and what remains.
 - Finish with what changed, the verification result and any important limitation. Include paths when useful. Skip the step-by-step recap.
+
+<!-- shared-end -->
 
 ## NixOS
 
@@ -40,7 +47,7 @@
 
 ## Local AI
 
-- Check ~/Documents/local-ai/runtime/README.md for the local setup. OpenCode uses llama.cpp at http://127.0.0.1:5030/v1.
+- For questions about the local AI setup, check ~/Documents/local-ai/runtime/README.md for the local setup. OpenCode uses llama.cpp at http://127.0.0.1:5030/v1.
 - Local GGUF files go in ~/Models. Check ~/.config/llama.cpp/models.ini for runtime presets and ~/Documents/local-ai/config/qwen-profiles.nix for Qwen profile IDs.
 - Keep llama.cpp on demand to free GPU memory for gaming. Avoid restarting the server during an active chat unless requested.
 

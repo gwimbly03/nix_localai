@@ -6,6 +6,7 @@ pkgs.rustPlatform.buildRustPackage {
     root = ./.;
     fileset = pkgs.lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./src ];
   };
+  LOCAL_AI_GUIDANCE = import ./config/guidance.nix { inherit (pkgs) lib; };
   TIMEOUT_BIN = "${pkgs.coreutils}/bin/timeout";
   CURL_BIN = "${pkgs.curl}/bin/curl";
   nativeBuildInputs = [ pkgs.pkg-config ];

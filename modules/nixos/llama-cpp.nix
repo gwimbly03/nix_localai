@@ -53,6 +53,24 @@ let
       node --input-type=module - "$chat" <<'JS'
       import fs from 'node:fs';
       const root = process.argv[2];
+      // Both agentic and plain chats normalize messages, sometimes twice.
+      const guidance = ${builtins.toJSON (import ../../config/guidance.nix { inherit lib; })};
+      const chatService = root + '/services/chat.service.ts';
+      const chatSource = fs.readFileSync(chatService, 'utf8');
+      const hook = 'return dropIncompleteToolCalls(converted);';
+      if (chatSource.split(hook).length !== 2) throw Error('Check chat normalization');
+      fs.writeFileSync(chatService, chatSource.replace(hook, () => `
+        const guidance = ''${JSON.stringify(guidance)};
+        const index = converted.findIndex(m => m.role === MessageRole.SYSTEM);
+        if (index < 0) {
+          converted.unshift({ role: MessageRole.SYSTEM, content: guidance });
+        } else {
+          const system = converted[index];
+          if (typeof system.content === 'string' && !system.content.includes(guidance)) {
+            converted[index] = { ...system, content: guidance + "\\n\\n" + system.content };
+          }
+        }
+        ''${hook}`));
       const defaults = {
         AGENTIC_AUTO_COMPACT: true,
         AGENTIC_AUTO_COMPACT_BUDGET_PERCENT: 70,
