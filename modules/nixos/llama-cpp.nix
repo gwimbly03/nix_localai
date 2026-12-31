@@ -13,7 +13,7 @@ let
   presets = cfg.presetsDir;
   server = config.services.llama-cpp.package;
   profileLabels = lib.mapAttrs' (
-    _: profile: lib.nameValuePair profile.id "Qwen4 · ${profile.label}"
+    _: profile: lib.nameValuePair profile.id "${profile.label} · ${profile.mode}"
   ) (import ../../config/qwen-profiles.nix).profiles;
   # Reuse the pinned source, lockfile cache and build command, without CUDA.
   chatUI = pkgs.stdenvNoCC.mkDerivation {
@@ -144,6 +144,9 @@ in
     environment.systemPackages = [
       (pkgs.writeShellScriptBin "qwen" ''
         exec ${import ../../package.nix { inherit pkgs; }}/bin/qwen "$@"
+      '')
+      (pkgs.writeShellScriptBin "muse" ''
+        exec ${import ../../package.nix { inherit pkgs; }}/bin/qwen --muse "$@"
       '')
     ];
 

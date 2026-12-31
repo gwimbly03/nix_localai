@@ -9,8 +9,9 @@ let
   uname = cfg.user;
   sd = pkgs.stable-diffusion-cpp.override { cudaSupport = true; };
   worker = import ../../package.nix { inherit pkgs; };
+  pins = builtins.fromJSON (builtins.readFile ../../src/image-models.json);
   weights =
-    repo: revision: file: sha256:
+    { repo, revision, file, sha256 }:
     pkgs.fetchurl {
       url = "https://huggingface.co/${repo}/resolve/${revision}/${file}";
       inherit sha256;
@@ -63,22 +64,10 @@ in
         GIF_FONT = "${pkgs.dejavu_fonts.minimal}/share/fonts/truetype/DejaVuSans.ttf";
         GIF_FFMPEG = "${pkgs.ffmpeg}/bin/ffmpeg";
         SD_CLI = "${sd}/bin/sd-cli";
-        VISION =
-          weights "AtomicChat/Qwen-Image-2.1-Turbo-Uncensored-GGUF" "881a778e306c44920e42536def3e52c3a3ecc7cd"
-            "mmproj-Qwen-Image-2.1-Turbo-Uncensored-BF16.gguf"
-            "5cc50e36ab57d7467e7016113525cc699e4c34c3eff7cd7b98d2ecfdba8ab720";
-        DENOISER =
-          weights "AtomicChat/Qwen-Image-2.1-Turbo-GGUF" "cbcb9ff83b17e1eeef693479a8d34cea355a0ee4"
-            "Qwen-Image-2.1-Turbo-AD-Q6_K.gguf"
-            "aa98b85820544771506b94aa75368a97a457e0d5b569d1a602bde6c64f5a9cfd";
-        ENCODER =
-          weights "AtomicChat/Qwen-Image-2.1-Turbo-Uncensored-GGUF" "881a778e306c44920e42536def3e52c3a3ecc7cd"
-            "Qwen-Image-2.1-Turbo-Uncensored-Q8_0.gguf"
-            "f8f9f6276b726db5291f4a5343089612cb5fd08aa81e8f0791dc66d2c03d07ca";
-        VAE =
-          weights "Comfy-Org/Qwen-Image-2.1" "aacf31a6d48e707f352ecba714cee0680da3479b"
-            "vae/qwen_image_2.1_vae_bf16.safetensors"
-            "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9";
+        VISION = weights pins.VISION;
+        DENOISER = weights pins.DENOISER;
+        ENCODER = weights pins.ENCODER;
+        VAE = weights pins.VAE;
       };
       serviceConfig = {
         User = uname;

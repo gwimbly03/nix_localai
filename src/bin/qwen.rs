@@ -42,13 +42,16 @@ fn reply(messages: &[Value], model: &str) -> Result<String> {
 }
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
+    let mut muse = false;
     let mut profile = "balanced".to_owned();
     let mut words = vec![];
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--muse" => muse = true,
             "-h" | "--help" => {
                 println!(
-                    "qwen [--profile fast|balanced|deep] [prompt ...]\nPipe text or chat interactively with /clear and /exit."
+                    "{} [--profile fast|balanced|deep] [prompt ...]\nPipe text or chat interactively with /clear and /exit.",
+                    if muse { "muse" } else { "qwen" }
                 );
                 return Ok(());
             }
@@ -72,7 +75,12 @@ fn main() -> Result<()> {
         "deep" => "-Deep",
         _ => bail!("Expected fast, balanced or deep"),
     };
-    let model = format!("Qwen4-35B-A3B-Uncensored{suffix}");
+    let (name, base) = if muse {
+        ("Muse", "Muse-Glimmer-1.5-30B-Uncensored")
+    } else {
+        ("Qwen", "Qwen4-35B-A3B-Uncensored")
+    };
+    let model = format!("{base}{suffix}");
     let mut prompt = words.join(" ");
     if !io::stdin().is_terminal() {
         let mut buf = String::new();
@@ -110,7 +118,7 @@ fn main() -> Result<()> {
             text => {
                 editor.add_history_entry(text)?;
                 history.push(json!({"role":"user","content":text}));
-                print!("Qwen> ");
+                print!("{name}> ");
                 io::stdout().flush()?;
                 let answer = reply(&history, &model)?;
                 history.push(json!({"role":"assistant","content":answer}));

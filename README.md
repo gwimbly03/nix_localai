@@ -66,7 +66,7 @@ Run `nix flake check --no-build` and test host changes with
 `--override-input local-ai "git+file://$PWD" --no-write-lock-file` from this
 checkout. The chat UI patches depend on llama.cpp in the host's nixpkgs.
 Keep config/qwen-profiles.nix IDs consistent with editable profiles.
-Image model revisions are in modules/nixos/qwen-image.nix.
+Image model revisions and SHA-256 hashes are in `src/image-models.json`.
 
 ## Temporary OpenCode links
 
@@ -155,3 +155,28 @@ on demand. Existing links retain their tokens and original expiry times.
 Run `nix flake check` for sandboxed integration tests. The sharing test uses
 synthetic messages and mock commands. The media test exercises the local
 HTTP endpoints, MCP, title animation and video conversion without a GPU.
+
+## Chat models and updates
+
+Choose Qwen4 35B or Muse Glimmer 1.5 30B in OpenCode or the llama.cpp UI.
+The terminal commands `qwen` and `muse` both accept `--profile fast`,
+`--profile balanced` (default) or `--profile deep`. All three modes for
+each family share the same cached weights. Qwen Balanced remains the
+OpenCode default.
+
+Muse uses AtomicChat Q4_K_M for text. This llama.cpp build cannot load the
+Muse 1.5 vision projector. Fast uses low effort, zero budget and a bias
+against the model-specific private channel token. Verify that token before
+switching tokenizers. Fast can skip tool calls. Prefer Balanced (medium
+effort, requested 2,048-token reasoning budget) or Deep (xhigh effort,
+no separate thinking cap) for agent work. Budget enforcement depends on
+the model template. The context and output limits still apply.
+
+Run `ai-model-updates` to compare the configured Hugging Face GGUF cache
+and image pins against published file hashes. Home Manager schedules
+`ai-model-updates.timer` daily and shortly after login. It uses desktop
+notifications for changed or removed files and remembers previous alerts
+under `$XDG_STATE_HOME/local-ai`. The check sends public repository IDs to
+Hugging Face. It never uploads chats, downloads weights or changes pins.
+It skips local-only models, uncached repositories and new model families.
+Inspect failures with `journalctl --user -u ai-model-updates`.

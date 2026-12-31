@@ -1,0 +1,26 @@
+{
+  "VISION": {
+    "repo": "AtomicChat/Qwen-Image-2.1-Turbo-Uncensored-GGUF",
+    "revision": "33a70c26c77d6ef798b941fb5cad62de0c2d2533",
+    "file": "mmproj-Qwen-Image-2.1-Turbo-Uncensored-BF16.gguf",
+    "sha256": "5cc50e36ab57d7467e7016113525cc699e4c34c3eff7cd7b98d2ecfdba8ab720"
+  },
+  "DENOISER": {
+    "repo": "AtomicChat/Qwen-Image-2.1-Turbo-GGUF",
+    "revision": "cbcb9ff83b17e1eeef693479a8d34cea355a0ee4",
+    "file": "Qwen-Image-2.1-Turbo-AD-Q6_K.gguf",
+    "sha256": "aa98b85820544771506b94aa75368a97a457e0d5b569d1a602bde6c64f5a9cfd"
+  },
+  "ENCODER": {
+    "repo": "AtomicChat/Qwen-Image-2.1-Turbo-Uncensored-GGUF",
+    "revision": "33a70c26c77d6ef798b941fb5cad62de0c2d2533",
+    "file": "Qwen-Image-2.1-Turbo-Uncensored-Q8_0.gguf",
+    "sha256": "f8f9f6276b726db5291f4a5343089612cb5fd08aa81e8f0791dc66d2c03d07ca"
+  },
+  "VAE": {
+    "repo": "Comfy-Org/Qwen-Image-2.1",
+    "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
+    "file": "vae/qwen_image_2.1_vae_bf16.safetensors",
+    "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
+  }
+}

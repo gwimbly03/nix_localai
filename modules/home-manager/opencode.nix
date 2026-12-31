@@ -8,6 +8,10 @@
 let
   cfg = config.programs.localAI;
   share = import ../../tools/share.nix { inherit pkgs; };
+  updates = pkgs.writeShellScriptBin "ai-model-updates" ''
+    export PATH="${pkgs.lib.makeBinPath [ pkgs.libnotify ]}:$PATH"
+    exec ${import ../../package.nix { inherit pkgs; }}/bin/ai-model-updates "$@"
+  '';
   command = description: action: {
     inherit description;
     subagent = false;
@@ -27,7 +31,7 @@ let
 in
 {
   options.programs.localAI = {
-    enable = lib.mkEnableOption "OpenCode with local Qwen profiles and media tools";
+    enable = lib.mkEnableOption "OpenCode with local model profiles and media tools";
     sharing.enable = lib.mkEnableOption "temporary read-only OpenCode links using Tailscale Funnel";
     configDir = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
@@ -36,7 +40,26 @@ in
     };
   };
   config = lib.mkIf cfg.enable {
-    home.packages = [ pkgs.opencode ] ++ lib.optional cfg.sharing.enable share;
+    home.packages = [ pkgs.opencode updates ] ++ lib.optional cfg.sharing.enable share;
+
+    systemd.user.services.ai-model-updates = {
+      Unit.Description = "Check Hugging Face for local AI weight updates";
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${updates}/bin/ai-model-updates --notify";
+        TimeoutStartSec = "5min";
+      };
+    };
+    systemd.user.timers.ai-model-updates = {
+      Unit.Description = "Check local AI models daily";
+      Timer = {
+        OnStartupSec = "5min";
+        OnCalendar = "daily";
+        Persistent = true;
+        RandomizedDelaySec = "10min";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
 
     xdg.configFile =
       (lib.optionalAttrs (cfg.configDir != null) {
@@ -85,11 +108,11 @@ in
                 models = lib.mapAttrs' (
                   _: settings:
                   lib.nameValuePair settings.id {
-                    name = "Qwen4 35B · ${settings.label}";
+                    name = "${settings.name} · ${settings.mode}";
                     capabilities.tools = true;
                     limit = {
                       context = 65536;
-                      output = if settings.id == profiles.deep.id then 16384 else 8192;
+                      output = if settings.mode == "Deep" then 16384 else 8192;
                     };
                   }
                 ) profiles;
