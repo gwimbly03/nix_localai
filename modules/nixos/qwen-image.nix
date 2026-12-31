@@ -28,9 +28,13 @@ in
         pkgs.writeText "qwen-tools.json" (
           builtins.toJSON {
             mcpServers.qwen = {
-              command = "${import ../../package.nix { inherit pkgs; }}/bin/qwen-image-tool";
-              args = [ "--web-search" ];
+              command = "${worker}/bin/qwen-image-tool";
               timeout_ms = 680000;
+            };
+            mcpServers.tinyfish = {
+              command = "${worker}/bin/qwen-image-tool";
+              args = [ "--search-only" ];
+              timeout_ms = 30000;
             };
           }
         )

@@ -139,7 +139,7 @@ Home Manager modules select the packaged binaries automatically.
 - `qwen` streams chat completions from llama.cpp.
 - `metrics` serves aggregate counters on loopback port 5033.
 - `qwen-image-tool` handles the media MCP protocol. Only the llama.cpp
-  invocation enables TinyFish search.
+  configuration exposes `tinyfish_web_search` through a separate `tinyfish` MCP entry.
 - `opencode-share` runs the temporary viewer, verifies session ownership,
   filters OpenCode exports, masks secrets and renders Markdown. Its Nix
   wrapper supplies systemd, Tailscale and OpenCode.

@@ -170,7 +170,7 @@ text model. This setup does not isolate files from programs running as the
 same Linux user.
 
 OpenCode uses its built-in TinyFish provider. In llama.cpp chat, enable
-the Qwen MCP tools for web_search, generate_image and create_gif. Search
+`tinyfish` for `tinyfish_web_search` and `qwen` for images and GIFs. Search
 queries leave the PC for TinyFish. Only send public terms. Shell and file
 tools remain in OpenCode. The browser animation canvas and upload editor
 remain in the llama.cpp web UI.

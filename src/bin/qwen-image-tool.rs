@@ -128,7 +128,8 @@ fn handle(req: &Value, tools: &[Value]) -> Value {
     let mut reply = json!({"jsonrpc":"2.0","id":req["id"]});
     reply["result"] = match req["method"].as_str().unwrap_or_default() {
         "initialize" => {
-            json!({"protocolVersion":p["protocolVersion"],"serverInfo":{"name":"qwen-image","version":"1.0.0"},"capabilities":{"tools":{}}})
+            let name = if tools.iter().any(|t| t["name"] == "web_search") { "tinyfish" } else { "qwen-image" };
+            json!({"protocolVersion":p["protocolVersion"],"serverInfo":{"name":name,"version":"1.0.0"},"capabilities":{"tools":{}}})
         }
         "ping" => json!({}),
         "tools/list" => json!({"tools":tools}),
@@ -144,13 +145,11 @@ fn handle(req: &Value, tools: &[Value]) -> Value {
 }
 fn tools(search: bool) -> Vec<Value> {
     let mut list: Vec<Value> = serde_json::from_str(include_str!("../tools.json")).unwrap();
-    if !search {
-        list.truncate(2)
-    }
+    list.retain(|tool| (tool["name"] == "web_search") == search);
     list
 }
 fn main() -> Result<()> {
-    let list = tools(std::env::args().any(|a| a == "--web-search"));
+    let list = tools(std::env::args().any(|a| a == "--search-only"));
     let mut stdout = io::stdout().lock();
     for line in io::stdin().lock().lines() {
         let req: Value = serde_json::from_str(&line?)?;
@@ -163,6 +162,9 @@ fn main() -> Result<()> {
 }
 #[test]
 fn permissions() {
+    assert_eq!(tools(true).len(), 1);
+    assert_eq!(tools(true)[0]["name"], "web_search");
+    assert_eq!(tools(false).len(), 2);
     let req = json!({"id":1,"method":"tools/call","params":{"name":"web_search","arguments":{}}});
     assert_eq!(handle(&req, &tools(false))["error"]["code"], -32601);
     assert_eq!(handle(&req, &tools(true))["result"]["isError"], true);
