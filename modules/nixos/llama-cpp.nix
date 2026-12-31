@@ -48,6 +48,20 @@ let
         --replace-fail 'option.model.toLowerCase().includes(term) ||' \
           'profileLabel(option.model)?.toLowerCase().includes(term) || option.model.toLowerCase().includes(term) ||'
 
+      # A cached picker can see new router IDs before it knows their labels.
+      # Activate after precaching, without forcing a reload during a chat.
+      substituteInPlace ui/apps/chat/src/service-worker/index.ts \
+        --replace-fail "cache: 'reload' }))))" "cache: 'reload' })))).then(() => self.skipWaiting())" \
+        --replace-fail 'key !== CACHE' "key.startsWith('llama-ui-') && key !== CACHE" \
+        --replace-fail 'event.respondWith(' 'if (event.request.mode === "navigate") {
+          event.respondWith(fetch(event.request, { cache: "no-store" }).catch(async () => {
+            const cached = await (await caches.open(CACHE)).match(url.pathname);
+            return cached ?? Response.error();
+          }));
+          return;
+        }
+        event.respondWith('
+
       # Router ui_settings only seed new profiles. Update existing profiles
       # once as well, then leave subsequent browser preferences alone.
       node --input-type=module - "$chat" <<'JS'
