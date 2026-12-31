@@ -117,7 +117,19 @@ fn call(name: &str, args: &Value, tools: &[Value]) -> Value {
             if prompt.trim().is_empty() || prompt.chars().count() > 2000 {
                 return error("Provide a prompt of up to 2000 characters.");
             }
-            render(&json!({"size":size,"prompt":prompt}), false)
+            let mut body = json!({"size":size,"prompt":prompt});
+            if let Some(style) = args.get("style") {
+                if !tools[0]["inputSchema"]["properties"]["style"]["enum"]
+                    .as_array().unwrap().contains(style)
+                {
+                    return error("Unsupported image style.");
+                }
+                body["style"] = style.clone();
+                if args.get("size").is_none() {
+                    body["size"] = json!("auto");
+                }
+            }
+            render(&body, false)
         }
         _ => return error("Unsupported tool"),
     }

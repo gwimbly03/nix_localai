@@ -156,6 +156,15 @@ Run `nix flake check` for sandboxed integration tests. The sharing test uses
 synthetic messages and mock commands. The media test exercises the local
 HTTP endpoints, MCP, title animation and video conversion without a GPU.
 
+## Illustration presets
+
+In llama.cpp or OpenCode, ask to generate an image with the Anime, Manga
+or Anime wallpaper preset. The same styles appear in the local image
+editor under Style. The optional `generate_image` argument `style` takes
+`anime`, `manga` or `anime_wallpaper`. Wallpaper defaults to 1344×768.
+An explicit size wins. Default leaves the prompt unchanged. All presets
+use the installed Qwen image weights.
+
 ## Shared instructions
 
 Edit the marked shared section of `runtime/AGENTS.md` for all chat models.

@@ -1,7 +1,7 @@
 [
   {
     "name": "generate_image",
-    "description": "Create one local PNG, default 1024x1024. Use 1344x768 for widescreen or 768x1344 for tall portraits. Only call when the user explicitly asks to generate an image. The result is displayed in chat. Do not call again unless requested.",
+    "description": "Create one local PNG, default 1024x1024. Set style when requested. For anime wallpapers use anime_wallpaper and omit size for 1344x768. Use 1344x768 for widescreen or 768x1344 for tall portraits. Only call when the user explicitly asks to generate an image. The result is displayed in chat. Do not call again unless requested.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -9,6 +9,11 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 2000
+        },
+        "style": {
+          "type": "string",
+          "enum": ["anime", "manga", "anime_wallpaper"],
+          "description": "Optional illustration preset. Omit for normal generation."
         },
         "size": {
           "type": "string",

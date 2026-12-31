@@ -29,6 +29,10 @@ button:disabled{opacity:.55}img{width:100%;border-radius:16px;margin:1em 0}
 <p>No server history. Download your result before leaving.</p>
 <textarea aria-label="Image description or edit instructions" rows=5 required maxlength=2000
 placeholder="A glass greenhouse on a cliff above the Pacific at sunrise..."></textarea>
+<label id=styles>Style <select name=style>
+<option value="">Default</option><option value=anime>Anime</option>
+<option value=manga>Manga</option><option value=anime_wallpaper>Anime wallpaper (auto 1344 × 768)</option>
+</select></label><br>
 <label id=dimensions>Output size <select name=size>
 <option value=auto>Auto &mdash; 1024 &times; 1024 or match reference shape</option>
 <option value="768x768">768 &times; 768</option><option value="1024x1024">1024 &times; 1024</option><option value="1280x960">1280 &times; 960</option><option value="960x1280">960 &times; 1280</option><option value="1344x768">1344 &times; 768</option><option value="768x1344">768 &times; 1344</option><option value="1536x1536">1536 &times; 1536</option></select></label><br>
@@ -81,7 +85,7 @@ function configure(){
  $('#upload').hidden=m==='title';
  $('#remote').hidden=m!=='image'||!['127.0.0.1:8080','localhost:8080'].includes(location.host);
  $('#motion').hidden=m!=='scene';
- $('#dimensions').hidden=m!=='image';
+ $('#styles').hidden=$('#dimensions').hidden=m!=='image';
  file.required=['video','slides'].includes(m);
  file.multiple=m==='slides';
  file.accept=m==='video'?'video/mp4,video/webm':'image/png,image/jpeg,image/webp';
@@ -127,6 +131,8 @@ $('form').onsubmit=async e=>{
   let body;
   if(m==='image'){
    body={prompt:text,size:$('select[name=size]').value};
+   const style=$('select[name=style]').value;
+   if(style)body.style=style;
    if(input)body.reference=await readFile(input);
   }else if(m==='title')body={title:text};
   else if(m==='video')body={video:await readFile(input)};

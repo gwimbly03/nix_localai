@@ -160,13 +160,24 @@ fn process(v: Value, gif: bool) -> Result<Vec<u8>> {
     if gif {
         return gif::render(&v);
     }
-    let p = prompt(&v)?;
+    let (p, wide) = styled_prompt(&v)?;
+    let size = output_size(&v, wide)?;
+    let im = if let Some(r) = v.get("reference") {
+        Some(reference(&STANDARD.decode(r.as_str().context("image")?)?)?)
+    } else {
+        None
+    };
+    generate(&p, im, size).context("generation")
+}
+
+fn output_size(v: &Value, wide: bool) -> Result<Option<(u32, u32)>> {
     let size = match v
         .get("size")
         .unwrap_or(&json!("auto"))
         .as_str()
         .context("size")?
     {
+        "auto" if wide => Some((1344, 768)),
         "auto" => None,
         s @ ("768x768" | "1024x1024" | "1280x960" | "960x1280" | "1344x768" | "768x1344"
         | "1536x1536") => {
@@ -175,12 +186,39 @@ fn process(v: Value, gif: bool) -> Result<Vec<u8>> {
         }
         _ => anyhow::bail!("size"),
     };
-    let im = if let Some(r) = v.get("reference") {
-        Some(reference(&STANDARD.decode(r.as_str().context("image")?)?)?)
-    } else {
-        None
+    Ok(size)
+}
+
+fn styled_prompt(v: &Value) -> Result<(String, bool)> {
+    let p = prompt(v)?;
+    let Some(style) = v.get("style") else {
+        return Ok((p.to_owned(), false));
     };
-    generate(p, im, size).context("generation")
+    let (direction, wide) = match style.as_str() {
+        Some("anime") => ("Anime illustration with clean tapered linework, crisp cel shading and vibrant colors.", false),
+        Some("manga") => ("Black-and-white manga illustration with expressive ink lines, patterned screentones and strong contrast.", false),
+        Some("anime_wallpaper") => ("Cinematic anime wallpaper with layered scenery, atmospheric lighting and a clear focal point. Leave quiet space for desktop icons.", true),
+        _ => anyhow::bail!("style"),
+    };
+    Ok((format!("{p}\n{direction}"), wide))
+}
+
+#[test]
+fn illustration_presets() {
+    for (style, keyword, wide) in [
+        ("anime", "cel shading", false),
+        ("manga", "screentones", false),
+        ("anime_wallpaper", "desktop icons", true),
+    ] {
+        let (text, widescreen) = styled_prompt(&json!({"prompt":"Forest","style":style})).unwrap();
+        assert!(text.starts_with("Forest\n") && text.contains(keyword));
+        assert_eq!(widescreen, wide);
+    }
+    assert_eq!(output_size(&json!({}), true).unwrap(), Some((1344, 768)));
+    assert_eq!(output_size(&json!({"size":"auto"}), false).unwrap(), None);
+    assert_eq!(output_size(&json!({"size":"768x1344"}), true).unwrap(), Some((768, 1344)));
+    assert_eq!(styled_prompt(&json!({"prompt":"Forest"})).unwrap(), ("Forest".into(), false));
+    assert!(styled_prompt(&json!({"prompt":"Forest","style":"unknown"})).is_err());
 }
 const CSP: &str = "default-src 'none'; connect-src 'self'; img-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 static BUSY: Mutex<()> = Mutex::new(());
