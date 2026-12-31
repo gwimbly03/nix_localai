@@ -209,6 +209,7 @@ in
     };
 
     systemd.services.llama-cpp = {
+      restartTriggers = [ ../../runtime/models.ini ];
       wantedBy = lib.mkForce [ "multi-user.target" ];
       serviceConfig = {
         # Only expose the two model directories from the user's home.

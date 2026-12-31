@@ -110,6 +110,7 @@ in
                   lib.nameValuePair settings.id {
                     name = "${settings.name} · ${settings.mode}";
                     capabilities.tools = true;
+                    capabilities.input = [ "text" ] ++ lib.optional (settings.vision or false) "image";
                     limit = {
                       context = settings.context or 65536;
                       output = if settings.mode == "Deep" && !(settings ? context) then 16384 else 8192;

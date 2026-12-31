@@ -1,13 +1,13 @@
 # Each family shares a single cached model across its three router IDs.
 let
-  family = id: name: label: {
-    fast = { inherit name label; id = "${id}-Fast"; mode = "Fast"; };
-    balanced = { inherit id name label; mode = "Balanced"; };
-    deep = { inherit name label; id = "${id}-Deep"; mode = "Deep"; };
+  family = id: name: label: vision: {
+    fast = { inherit name label vision; id = "${id}-Fast"; mode = "Fast"; };
+    balanced = { inherit id name label vision; mode = "Balanced"; };
+    deep = { inherit name label vision; id = "${id}-Deep"; mode = "Deep"; };
   };
-  qwen = family "Qwen4-35B-A3B-Uncensored" "Qwen4 35B" "Qwen4";
-  nemo = family "NemoChonk-Nano-95B-A7B-Preview" "NemoChonk Nano 95B" "NemoChonk Nano";
-  muse = family "Muse-Glimmer-1.5-30B-Uncensored" "Muse Glimmer 1.5 30B" "Muse Glimmer";
+  qwen = family "Qwen4-35B-A3B-Uncensored" "Qwen4 35B" "Qwen4" true;
+  nemo = family "NemoChonk-Nano-95B-A7B-Preview" "NemoChonk Nano 95B" "NemoChonk Nano" false;
+  muse = family "Muse-Glimmer-1.5-30B-Uncensored" "Muse Glimmer 1.5 30B" "Muse Glimmer" true;
 in
 {
   profiles = qwen // {

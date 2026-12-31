@@ -178,7 +178,8 @@ The text profiles use a 16,384-token context and low, high or maximum
 reasoning effort. Try `nemo --profile fast "Explain this error"`. Allow
 room in system RAM for weights that do not fit in VRAM.
 
-Muse uses AtomicChat Q4_K_M for text with the vision projector disabled.
+All Muse and Qwen chat profiles support image uploads in llama.cpp and OpenCode.
+Muse uses AtomicChat Q4_K_M with its matching vision projector.
 Fast uses low effort, zero budget and a bias
 against the model-specific private channel token. Verify that token before
 switching tokenizers. Fast can skip tool calls. Prefer Balanced (medium
