@@ -17,6 +17,11 @@ in
       type = types.str;
       description = "Existing local account that owns the models and inference processes.";
     };
+    cudaArchitecture = mkOption {
+      type = types.nullOr (types.strMatching "[0-9]+");
+      default = null;
+      description = "Optional CUDA architecture for a machine-specific llama.cpp build.";
+    };
     modelsDir = mkOption {
       type = types.str;
       default = "${home}/Models";

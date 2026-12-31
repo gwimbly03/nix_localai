@@ -42,16 +42,17 @@ fn reply(messages: &[Value], model: &str) -> Result<String> {
 }
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
-    let mut muse = false;
+    let mut name = "Qwen";
     let mut profile = "balanced".to_owned();
     let mut words = vec![];
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--muse" => muse = true,
+            "--muse" => name = "Muse",
+            "--nemo" => name = "Nemo",
             "-h" | "--help" => {
                 println!(
                     "{} [--profile fast|balanced|deep] [prompt ...]\nPipe text or chat interactively with /clear and /exit.",
-                    if muse { "muse" } else { "qwen" }
+                    name.to_lowercase()
                 );
                 return Ok(());
             }
@@ -75,10 +76,10 @@ fn main() -> Result<()> {
         "deep" => "-Deep",
         _ => bail!("Expected fast, balanced or deep"),
     };
-    let (name, base) = if muse {
-        ("Muse", "Muse-Glimmer-1.5-30B-Uncensored")
-    } else {
-        ("Qwen", "Qwen4-35B-A3B-Uncensored")
+    let base = match name {
+        "Nemo" => "NemoChonk-Nano-95B-A7B-Preview",
+        "Muse" => "Muse-Glimmer-1.5-30B-Uncensored",
+        _ => "Qwen4-35B-A3B-Uncensored",
     };
     let model = format!("{base}{suffix}");
     let mut prompt = words.join(" ");

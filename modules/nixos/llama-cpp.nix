@@ -11,7 +11,7 @@ let
   home = config.users.users.${uname}.home;
   models = cfg.modelsDir;
   presets = cfg.presetsDir;
-  server = config.services.llama-cpp.package;
+  server = pkgs.llama-cpp; # Keep the existing patched browser UI on its matching npm lockfile.
   profileLabels = lib.mapAttrs' (
     _: profile: lib.nameValuePair profile.id "${profile.label} · ${profile.mode}"
   ) (import ../../config/qwen-profiles.nix).profiles;
@@ -148,11 +148,14 @@ in
       (pkgs.writeShellScriptBin "muse" ''
         exec ${import ../../package.nix { inherit pkgs; }}/bin/qwen --muse "$@"
       '')
+      (pkgs.writeShellScriptBin "nemo" ''
+        exec ${import ../../package.nix { inherit pkgs; }}/bin/qwen --nemo "$@"
+      '')
     ];
 
     services.llama-cpp = {
       enable = true;
-      package = (pkgs.llama-cpp.override { cudaSupport = true; }).overrideAttrs (old: {
+      package = (import ./llama-server.nix { inherit pkgs; inherit (cfg) cudaArchitecture; }).overrideAttrs (old: {
         # Allow a 100 MiB image after base64 encoding plus chat history.
         postPatch = (old.postPatch or "") + ''
           substituteInPlace vendor/cpp-httplib/httplib.h \

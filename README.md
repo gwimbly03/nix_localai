@@ -158,14 +158,19 @@ HTTP endpoints, MCP, title animation and video conversion without a GPU.
 
 ## Chat models and updates
 
-Choose Qwen4 35B or Muse Glimmer 1.5 30B in OpenCode or the llama.cpp UI.
-The terminal commands `qwen` and `muse` both accept `--profile fast`,
+Choose Qwen4 35B, Muse Glimmer 1.5 30B or NemoChonk Nano 95B A7B Preview
+in OpenCode or the llama.cpp UI. The commands `qwen`, `muse` and `nemo` accept `--profile fast`,
 `--profile balanced` (default) or `--profile deep`. All three modes for
 each family share the same cached weights. Qwen Balanced remains the
 OpenCode default.
 
-Muse uses AtomicChat Q4_K_M for text. This llama.cpp build cannot load the
-Muse 1.5 vision projector. Fast uses low effort, zero budget and a bias
+NemoChonk uses Unsloth UD-Q4_K_XL in two cached files (53.38 GB total).
+The text profiles use a 16,384-token context and low, high or maximum
+reasoning effort. Try `nemo --profile fast "Explain this error"`. Allow
+room in system RAM for weights that do not fit in VRAM.
+
+Muse uses AtomicChat Q4_K_M for text with the vision projector disabled.
+Fast uses low effort, zero budget and a bias
 against the model-specific private channel token. Verify that token before
 switching tokenizers. Fast can skip tool calls. Prefer Balanced (medium
 effort, requested 2,048-token reasoning budget) or Deep (xhigh effort,

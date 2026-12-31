@@ -111,8 +111,8 @@ in
                     name = "${settings.name} · ${settings.mode}";
                     capabilities.tools = true;
                     limit = {
-                      context = 65536;
-                      output = if settings.mode == "Deep" then 16384 else 8192;
+                      context = settings.context or 65536;
+                      output = if settings.mode == "Deep" && !(settings ? context) then 16384 else 8192;
                     };
                   }
                 ) profiles;

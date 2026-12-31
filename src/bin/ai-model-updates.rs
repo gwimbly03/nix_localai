@@ -13,23 +13,35 @@ fn cached(repo: &str) -> Result<Files> {
     let rev = fs::read_to_string(root.join("refs/main"))?;
     ensure!(rev.trim().len() == 40 && rev.trim().bytes().all(|b| b.is_ascii_hexdigit()));
     let mut files = Files::new();
-    for entry in fs::read_dir(root.join("snapshots").join(rev.trim()))? {
-        let e = entry?;
-        let file = e.file_name().to_string_lossy().into_owned();
-        if !file.ends_with(".gguf") {
-            continue;
+    let snapshot = root.join("snapshots").join(rev.trim());
+    let mut dirs = vec![snapshot.clone()];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(dir)? {
+            let e = entry?;
+            if e.file_type()?.is_dir() {
+                dirs.push(e.path());
+                continue;
+            }
+            let file = e
+                .path()
+                .strip_prefix(&snapshot)?
+                .to_string_lossy()
+                .into_owned();
+            if !file.ends_with(".gguf") {
+                continue;
+            }
+            let blob = fs::canonicalize(e.path())?;
+            ensure!(
+                blob.parent() == Some(root.join("blobs").as_path()),
+                "unexpected cache layout"
+            );
+            let hash = blob
+                .file_name()
+                .context("cache filename")?
+                .to_string_lossy();
+            ensure!(hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
+            files.insert(file, hash.into_owned());
         }
-        let blob = fs::canonicalize(e.path())?;
-        ensure!(
-            blob.parent() == Some(root.join("blobs").as_path()),
-            "unexpected cache layout"
-        );
-        let hash = blob
-            .file_name()
-            .context("cache filename")?
-            .to_string_lossy();
-        ensure!(hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
-        files.insert(file, hash.into_owned());
     }
     ensure!(!files.is_empty(), "no cached weights");
     Ok(files)

@@ -17,6 +17,14 @@
 
 ## Coding and debugging
 
+### Muse Glimmer coding defaults
+
+- For routine edits, go straight to the relevant code. As soon as you can identify the change and a way to verify it, make the edit. Skip a written plan unless asked.
+- If two checks give the same information, stop exploring that path. Test one concrete hypothesis or identify the missing fact.
+- Once the requested behavior is verified, stop. Report the change and test result briefly. Expand the review for risky changes or when requested.
+
+### All models
+
 - Follow project instructions. Check the working tree before editing and preserve unrelated work.
 - Start with the error or the relevant symbol. Search narrowly and read only enough surrounding code to understand it. Reuse prior results unless something changed.
 - Make the smallest complete fix that fits the project. Avoid unrelated refactors, dependencies and speculative features.
